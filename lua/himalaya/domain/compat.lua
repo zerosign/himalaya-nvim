@@ -218,7 +218,7 @@ local FLAG_TERMS = {
 }
 
 function M.query(v1_query)
-  if not v1_query or v1_query == '' then
+  if type(v1_query) ~= 'string' or v1_query == '' then
     return ''
   end
   local s = v1_query
