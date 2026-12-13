@@ -85,10 +85,15 @@ function M.output(data)
     return data
   end
 
-  rows.total = (data.total ~= nil and data.total ~= vim.NIL) and data.total or nil
-  rows.next_page = (data.nextPage ~= nil and data.nextPage ~= vim.NIL) and data.nextPage or nil
-  rows.errors = (type(data.errors) == 'table' and #data.errors > 0) and data.errors or nil
-  return rows
+  local meta = {
+    total = (data.total ~= nil and data.total ~= vim.NIL) and data.total or nil,
+    next_page = (data.nextPage ~= nil and data.nextPage ~= vim.NIL) and data.nextPage or nil,
+    errors = (type(data.errors) == 'table' and #data.errors > 0) and data.errors or nil,
+  }
+  -- Metadata goes through __index, NOT real keys: callers store this array
+  -- in buffer vars (vim.b.himalaya_envelopes), and viml conversion rejects
+  -- mixed integer/string tables with E5100.
+  return setmetatable(rows, { __index = meta })
 end
 
 --- Thread edges from a flat listing, replacing v3's removed `envelope
