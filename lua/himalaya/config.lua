@@ -7,12 +7,8 @@ local defaults = {
   -- Path to a custom himalaya config file (nil = CLI default)
   config_path = nil,
 
-  -- Folder/account picker: 'native', 'fzf', 'fzf-lua', or 'telescope'
-  -- nil = auto-detect (telescope > fzf-lua > fzf > native)
+  -- Picker backend for folder/account selection: 'snacks' | 'native' (nil = auto-detect, snacks when installed)
   folder_picker = nil,
-
-  -- Show preview in Telescope picker
-  telescope_preview = false,
 
   -- Shell command for contact completion (omnifunc); %s = query
   complete_contact_cmd = nil,

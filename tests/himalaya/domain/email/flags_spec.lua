@@ -77,49 +77,6 @@ describe('himalaya.domain.email.flags', function()
     end)
   end)
 
-  describe('debug_flags', function()
-    after_each(function()
-      vim.g.himalaya_debug = nil
-    end)
-
-    it('is a no-op when himalaya_debug is unset', function()
-      flags.debug_flags('test', { { flags = { { iana = 'seen', raw = '\\Seen' } } } })
-    end)
-
-    it('logs seen, unseen, and unknown counts', function()
-      vim.g.himalaya_debug = true
-      local orig_echo = vim.api.nvim_echo
-      vim.api.nvim_echo = function() end
-      flags.debug_flags('test', {
-        { flags = { { iana = 'seen', raw = '\\Seen' } } },
-        { flags = { { iana = 'answered', raw = '\\Answered' } } },
-        {},
-      })
-      vim.api.nvim_echo = orig_echo
-    end)
-  end)
-
-  describe('debug_flags_rows', function()
-    after_each(function()
-      vim.g.himalaya_debug = nil
-    end)
-
-    it('is a no-op when himalaya_debug is unset', function()
-      flags.debug_flags_rows('test', { { env = { flags = { { iana = 'seen', raw = '\\Seen' } } } } })
-    end)
-
-    it('extracts envs from rows and logs', function()
-      vim.g.himalaya_debug = true
-      local orig_echo = vim.api.nvim_echo
-      vim.api.nvim_echo = function() end
-      flags.debug_flags_rows('test', {
-        { env = { flags = { { iana = 'seen', raw = '\\Seen' } } } },
-        { env = {} },
-      })
-      vim.api.nvim_echo = orig_echo
-    end)
-  end)
-
   describe('count_unseen_rows', function()
     it('counts rows whose .env lacks Seen flag', function()
       local rows = {

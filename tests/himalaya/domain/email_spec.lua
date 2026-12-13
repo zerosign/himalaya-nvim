@@ -293,7 +293,6 @@ describe('himalaya.domain.email (extended)', function()
       is_seen = real_flags.is_seen,
       count_unseen = real_flags.count_unseen,
       count_unseen_rows = real_flags.count_unseen_rows,
-      debug_flags = real_flags.debug_flags,
     }
     package.loaded['himalaya.domain.folder'] = {
       open_picker = function(cb)

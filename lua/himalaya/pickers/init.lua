@@ -8,12 +8,8 @@ function M.detect()
     return cfg.folder_picker
   end
 
-  if package.loaded['telescope'] then
-    return 'telescope'
-  elseif package.loaded['fzf-lua'] then
-    return 'fzflua'
-  elseif vim.fn.exists('*fzf#run') == 1 then
-    return 'fzf'
+  if package.loaded['snacks'] then
+    return 'snacks'
   else
     return 'native'
   end
