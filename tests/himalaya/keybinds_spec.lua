@@ -170,6 +170,7 @@ describe('himalaya.keybinds', function()
         forward = function() end,
       }
       package.loaded['himalaya.domain.email'] = {
+        refresh = function() end,
         download_attachments = function() end,
         select_folder_then_copy = function() end,
         select_folder_then_move = function() end,
@@ -212,6 +213,7 @@ describe('himalaya.keybinds', function()
         'gm',
         'go',
         'gb',
+        'R',
         '?',
       })
     end)

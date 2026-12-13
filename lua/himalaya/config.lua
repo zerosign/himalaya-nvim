@@ -13,9 +13,6 @@ local defaults = {
   -- Shell command for contact completion (omnifunc); %s = query
   complete_contact_cmd = nil,
 
-  -- Additional flags for flag completion
-  custom_flags = {},
-
   -- Prompt before destructive actions (delete, move)
   always_confirm = true,
 
@@ -56,12 +53,6 @@ local defaults = {
 
   -- Override default keybinds (key = plug-name, value = key or false)
   keymaps = {},
-
-  -- Periodically re-fetch envelopes in the background
-  background_sync = false,
-
-  -- Background sync interval in seconds
-  sync_interval = 60,
 
   -- Per-account email signatures: string or { account_name = string }
   signature = nil,

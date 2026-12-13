@@ -47,7 +47,6 @@ To customize options, pass a table:
     config_path = nil,
     folder_picker = nil,
     complete_contact_cmd = nil,
-    custom_flags = {},
     always_confirm = true,
   })
 <
@@ -181,6 +180,7 @@ Listing buffer (filetype: himalaya-email-listing) ~
   `gFa`     `<Plug>(himalaya-email-flag-add)`          Add flag
   `gFr`     `<Plug>(himalaya-email-flag-remove)`       Remove flag
   `g/`      `<Plug>(himalaya-email-set-list-envelopes-query)` Filter/sort
+  `R`       `<Plug>(himalaya-email-refresh)`                Re-fetch listing
   `go`      `<Plug>(himalaya-email-toggle-sort)`          Toggle sort order
 
   The listing uses `order by date desc` by default. Press `go` to open

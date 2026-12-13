@@ -391,6 +391,22 @@ end
 --- @param page number
 --- @param qry string  filter query (without 'order by')
 --- @param sort? string  sort clause (e.g. 'date desc'); defaults to 'date desc'
+--- Manual refresh: re-fetch the current listing in place. Replaces the
+--- v1-era background poller; bind: R.
+function M.refresh()
+  if vim.b.himalaya_buffer_type == 'thread-listing' then
+    require('himalaya.domain.email.thread_listing').list()
+    return
+  end
+  M.list_with(
+    vim.b.himalaya_account or '',
+    vim.b.himalaya_folder or 'INBOX',
+    vim.b.himalaya_page or 1,
+    vim.b.himalaya_query or '',
+    vim.b.himalaya_sort or 'date desc'
+  )
+end
+
 function M.list_with(account, folder, page, qry, sort)
   sort = sort or 'date desc'
   -- Kill all in-flight CLI jobs (ours, thread listing's, and probe) to

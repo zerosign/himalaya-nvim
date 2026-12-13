@@ -1,5 +1,3 @@
-local config = require('himalaya.config')
-
 local M = {}
 
 local default_flags = { 'seen', 'answered', 'flagged', 'draft', 'important', 'junk' }
@@ -7,18 +5,11 @@ local default_flags = { 'seen', 'answered', 'flagged', 'draft', 'important', 'ju
 --- v3 search-popup terms (pimdir SEARCH 8): the flag predicate `is:<x>`
 --- plus `tag:<keyword>` entries from the custom flags config.
 function M.search_terms()
-  local cfg = config.get()
-  local terms = { 'is:unread', 'is:read', 'is:flagged', 'is:answered', 'is:draft' }
-  for _, c in ipairs(cfg.custom_flags or {}) do
-    terms[#terms + 1] = 'tag:' .. c:lower()
-  end
-  return terms
+  return { 'is:unread', 'is:read', 'is:flagged', 'is:answered', 'is:draft' }
 end
 
 function M.complete_list()
-  local cfg = config.get()
-  local all = vim.list_extend(vim.deepcopy(default_flags), cfg.custom_flags)
-  return all
+  return vim.deepcopy(default_flags)
 end
 
 --- Check whether an envelope is confirmed unseen (has flags but no Seen flag).

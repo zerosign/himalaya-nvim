@@ -68,7 +68,7 @@ foot + Neovim with the **himalaya CLI v3**:
 - **Flag management** — mark seen/unseen, add/remove arbitrary flags, visual-mode bulk operations
 - **Folder operations** — switch folders, copy/move emails between folders
 - **Per-account signatures** — global or per-account email signatures
-- **Background sync** — periodic re-fetch while idle
+- **Manual refresh** — `R` re-fetches the current listing (no background poller)
 - **Events system** — hook into `EmailsListed`, `EmailRead`, `ComposeOpened`, and more
 - **Picker integration** — [snacks.nvim](https://github.com/folke/snacks.nvim) when installed, native `vim.ui.select` otherwise
 - **Mock mode** — try the plugin without a real email account or CLI binary
@@ -124,8 +124,6 @@ require('himalaya').setup({
   -- Shell command for contact completion (omnifunc); %s = query
   complete_contact_cmd = nil,
 
-  -- Additional flags for flag completion
-  custom_flags = {},
 
   -- Prompt before destructive actions (delete, move)
   always_confirm = true,
@@ -167,12 +165,6 @@ require('himalaya').setup({
 
   -- Override default keybinds (key = plug-name, value = key or false)
   keymaps = {},
-
-  -- Periodically re-fetch envelopes in the background
-  background_sync = false,
-
-  -- Background sync interval in seconds
-  sync_interval = 60,
 
   -- Per-account email signatures: string or { account_name = string }
   signature = nil,
