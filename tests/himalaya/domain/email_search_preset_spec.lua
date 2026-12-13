@@ -120,8 +120,8 @@ describe('email.apply_search_preset', function()
     local cfg = require('himalaya.config')
     cfg.setup({
       search_presets = {
-        { name = 'unread', query = 'flag unseen' },
-        { name = 'flagged', query = 'flag flagged' },
+        { name = 'unread', query = 'is:unread' },
+        { name = 'flagged', query = 'is:flagged' },
       },
     })
     local select_items, select_opts
@@ -135,7 +135,7 @@ describe('email.apply_search_preset', function()
     vim.ui.select = orig
     assert.are.equal(2, #select_items)
     assert.are.equal('unread', select_items[1].name)
-    assert.are.equal('flag unseen', select_items[1].query)
+    assert.are.equal('is:unread', select_items[1].query)
     assert.are.equal('Search preset:', select_opts.prompt)
   end)
 
@@ -143,7 +143,7 @@ describe('email.apply_search_preset', function()
     local cfg = require('himalaya.config')
     cfg.setup({
       search_presets = {
-        { name = 'unread', query = 'flag unseen' },
+        { name = 'unread', query = 'is:unread' },
       },
     })
     local format_fn
@@ -154,16 +154,16 @@ describe('email.apply_search_preset', function()
     end
     email.apply_search_preset()
     vim.ui.select = orig
-    local formatted = format_fn({ name = 'unread', query = 'flag unseen' })
+    local formatted = format_fn({ name = 'unread', query = 'is:unread' })
     assert.truthy(formatted:find('unread'))
-    assert.truthy(formatted:find('flag unseen'))
+    assert.truthy(formatted:find('is:unread'))
   end)
 
   it('applies selected preset query and resets page', function()
     local cfg = require('himalaya.config')
     cfg.setup({
       search_presets = {
-        { name = 'unread', query = 'flag unseen' },
+        { name = 'unread', query = 'is:unread' },
       },
     })
     local orig = vim.ui.select
@@ -174,7 +174,7 @@ describe('email.apply_search_preset', function()
     vim.b[buf].himalaya_page = 5
     email.apply_search_preset()
     vim.ui.select = orig
-    assert.are.equal('flag unseen', vim.b[buf].himalaya_query)
+    assert.are.equal('is:unread', vim.b[buf].himalaya_query)
     assert.are.equal(1, vim.b[buf].himalaya_page)
     assert.is_not_nil(captured_json)
   end)
@@ -183,7 +183,7 @@ describe('email.apply_search_preset', function()
     local cfg = require('himalaya.config')
     cfg.setup({
       search_presets = {
-        { name = 'unread', query = 'flag unseen' },
+        { name = 'unread', query = 'is:unread' },
       },
     })
     local orig = vim.ui.select

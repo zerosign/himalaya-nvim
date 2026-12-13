@@ -19,7 +19,7 @@ local thread_query = '' -- search query for thread mode
 local current_page = 1
 local list_generation = 0 -- incremented on each list(); stale callbacks bail out
 local list_job = nil -- in-flight thread fetch job handle
-local flag_cache = {} -- maps id string → {flags, has_attachment} across re-fetches
+local flag_cache = {} -- maps id string → {flags, hasAttachment} across re-fetches
 
 local account_flag = account_state.flag
 
@@ -193,7 +193,7 @@ local function build_and_render(edges, acct, folder, sort, cli_qry, listing_win,
       if row.env.flags then
         flag_cache[tostring(row.env.id)] = {
           flags = row.env.flags,
-          has_attachment = row.env.has_attachment,
+          hasAttachment = row.env.hasAttachment,
         }
       end
     end
@@ -205,7 +205,7 @@ local function build_and_render(edges, acct, folder, sort, cli_qry, listing_win,
     local cached = flag_cache[tostring(row.env.id)]
     if cached then
       row.env.flags = cached.flags
-      row.env.has_attachment = cached.has_attachment
+      row.env.hasAttachment = cached.hasAttachment
     end
   end
 
@@ -315,10 +315,10 @@ function M.list(account, opts)
   local cli_qry = require('himalaya.domain.email')._build_cli_query(thread_query, sort)
   -- v3 removed `envelope thread`: fetch a large flat page (list newest-first)
   -- and synthesize the edges locally from messageId/inReplyTo.
-  local compat = require('himalaya.domain.compat')
+  local v3 = require('himalaya.domain.v3')
   list_job = request.json({
-    cmd = compat.list_cmd(cli_qry),
-    args = compat.list_args(account_flag(acct), folder, 500, 1, cli_qry),
+    cmd = v3.list_cmd(cli_qry),
+    args = v3.list_args(account_flag(acct), folder, 500, 1, cli_qry),
     msg = string.format('Fetching %s threads', folder),
     is_stale = function()
       return my_gen ~= list_generation
@@ -331,7 +331,7 @@ function M.list(account, opts)
     end,
     on_data = function(data)
       list_job = nil
-      build_and_render(compat.as_edges(data), acct, folder, sort, cli_qry, listing_win, my_gen, opts)
+      build_and_render(v3.as_edges(data), acct, folder, sort, cli_qry, listing_win, my_gen, opts)
     end,
   })
 end
@@ -382,7 +382,7 @@ function M.toggle_to_flat()
       if row.env.flags then
         flag_cache[tostring(row.env.id)] = {
           flags = row.env.flags,
-          has_attachment = row.env.has_attachment,
+          hasAttachment = row.env.hasAttachment,
         }
       end
     end

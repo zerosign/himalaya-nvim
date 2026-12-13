@@ -13,7 +13,7 @@ describe('himalaya.domain.email.thread_listing', function()
           from = { name = 'Sender' .. i },
           date = '2024-01-01 10:00:00+00:00',
           flags = opts.flags,
-          has_attachment = opts.has_attachment,
+          hasAttachment = opts.hasAttachment,
         },
         depth = 0,
         visual_depth = 0,
@@ -209,7 +209,7 @@ describe('himalaya.domain.email.thread_listing', function()
 
     it('adds Seen flag to cached row', function()
       local rows = make_rows(3)
-      rows[2].env.flags = { 'Flagged' }
+      rows[2].env.flags = { { iana = 'flagged', raw = '\\Flagged' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -228,7 +228,7 @@ describe('himalaya.domain.email.thread_listing', function()
 
     it('is a no-op when email already has Seen flag', function()
       local rows = make_rows(3)
-      rows[2].env.flags = { 'Seen' }
+      rows[2].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -248,7 +248,7 @@ describe('himalaya.domain.email.thread_listing', function()
 
     it('applies highlight to the correct buffer line', function()
       local rows = make_rows(5)
-      rows[3].env.flags = { 'Flagged' }
+      rows[3].env.flags = { { iana = 'flagged', raw = '\\Flagged' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -271,9 +271,9 @@ describe('himalaya.domain.email.thread_listing', function()
   describe('jump_to_next_unread', function()
     it('moves cursor to unseen row', function()
       local rows = make_rows(3)
-      rows[1].env.flags = { 'Seen' }
+      rows[1].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       rows[2].env.flags = {}
-      rows[3].env.flags = { 'Seen' }
+      rows[3].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -286,8 +286,8 @@ describe('himalaya.domain.email.thread_listing', function()
     it('wraps correctly', function()
       local rows = make_rows(3)
       rows[1].env.flags = {}
-      rows[2].env.flags = { 'Seen' }
-      rows[3].env.flags = { 'Seen' }
+      rows[2].env.flags = { { iana = 'seen', raw = '\\Seen' } }
+      rows[3].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -299,8 +299,8 @@ describe('himalaya.domain.email.thread_listing', function()
 
     it('notifies when all emails are seen', function()
       local rows = make_rows(2)
-      rows[1].env.flags = { 'Seen' }
-      rows[2].env.flags = { 'Seen' }
+      rows[1].env.flags = { { iana = 'seen', raw = '\\Seen' } }
+      rows[2].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -331,9 +331,9 @@ describe('himalaya.domain.email.thread_listing', function()
   describe('jump_to_prev_unread', function()
     it('moves cursor to previous unseen row', function()
       local rows = make_rows(3)
-      rows[1].env.flags = { 'Seen' }
+      rows[1].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       rows[2].env.flags = {}
-      rows[3].env.flags = { 'Seen' }
+      rows[3].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
       thread_listing.render_page(1)
@@ -345,8 +345,8 @@ describe('himalaya.domain.email.thread_listing', function()
 
     it('wraps from beginning to end', function()
       local rows = make_rows(3)
-      rows[1].env.flags = { 'Seen' }
-      rows[2].env.flags = { 'Seen' }
+      rows[1].env.flags = { { iana = 'seen', raw = '\\Seen' } }
+      rows[2].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       rows[3].env.flags = {}
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
@@ -371,7 +371,7 @@ describe('himalaya.domain.email.thread_listing', function()
     it('moves cursor to next read row', function()
       local rows = make_rows(3)
       rows[1].env.flags = {}
-      rows[2].env.flags = { 'Seen' }
+      rows[2].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       rows[3].env.flags = {}
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
@@ -417,7 +417,7 @@ describe('himalaya.domain.email.thread_listing', function()
     it('moves cursor to previous read row', function()
       local rows = make_rows(3)
       rows[1].env.flags = {}
-      rows[2].env.flags = { 'Seen' }
+      rows[2].env.flags = { { iana = 'seen', raw = '\\Seen' } }
       rows[3].env.flags = {}
       thread_listing._set_state(rows, 1)
       local bufnr = make_buf()
@@ -740,8 +740,8 @@ describe('himalaya.domain.email.thread_listing', function()
     it('pre-populates flags from himalaya_envelopes buffer var', function()
       -- Set cached envelopes on the buffer (as flat listing would)
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
-        { id = '2', flags = { 'Flagged' }, has_attachment = true },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
+        { id = '2', flags = { { iana = 'flagged', raw = '\\Flagged' } }, hasAttachment = true },
       }
 
       thread_listing.list()
@@ -767,7 +767,7 @@ describe('himalaya.domain.email.thread_listing', function()
     it('skips enrich when all rows already have flags', function()
       -- Pre-populate flags via buffer var
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
 
       local request_call_count = 0
@@ -786,7 +786,7 @@ describe('himalaya.domain.email.thread_listing', function()
       end
       bufnr = make_buf()
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
 
       thread_listing.list()
@@ -894,8 +894,8 @@ describe('himalaya.domain.email.thread_listing', function()
 
       -- Seed flat cache on the listing buffer
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
-        { id = '2', flags = { 'Flagged' }, has_attachment = true },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
+        { id = '2', flags = { { iana = 'flagged', raw = '\\Flagged' } }, hasAttachment = true },
       }
 
       -- First list(): flat cache should cover all rows, no enrich needed
@@ -961,8 +961,8 @@ describe('himalaya.domain.email.thread_listing', function()
 
       -- Seed flat cache to cover all IDs
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
-        { id = '2', flags = { 'Flagged' }, has_attachment = true },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
+        { id = '2', flags = { { iana = 'flagged', raw = '\\Flagged' } }, hasAttachment = true },
       }
 
       local edges = {
@@ -1078,8 +1078,8 @@ describe('himalaya.domain.email.thread_listing', function()
       thread_listing.list()
       -- Pre-populate flags so enrich is skipped
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
-        { id = '2', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
+        { id = '2', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
       request_calls[1].on_data({
         {
@@ -1144,7 +1144,7 @@ describe('himalaya.domain.email.thread_listing', function()
       -- Populate edges via list() + on_data
       thread_listing.list()
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
       request_calls[1].on_data({
         {
@@ -1204,7 +1204,7 @@ describe('himalaya.domain.email.thread_listing', function()
       -- First fetch populates the cache
       thread_listing.list()
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
       local edges = {
         {
@@ -1255,7 +1255,7 @@ describe('himalaya.domain.email.thread_listing', function()
       -- First fetch populates the cache
       thread_listing.list()
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
       request_calls[1].on_data({
         {
@@ -1304,8 +1304,8 @@ describe('himalaya.domain.email.thread_listing', function()
       -- 1. Initial thread fetch
       thread_listing.list()
       vim.b[bufnr].himalaya_envelopes = {
-        { id = '1', flags = { 'Seen' }, has_attachment = false },
-        { id = '2', flags = { 'Seen' }, has_attachment = false },
+        { id = '1', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
+        { id = '2', flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = false },
       }
       request_calls[1].on_data({
         {

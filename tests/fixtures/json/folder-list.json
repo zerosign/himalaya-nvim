@@ -1,8 +1,47 @@
-[
-  {"name": "INBOX"},
-  {"name": "Drafts"},
-  {"name": "Sent"},
-  {"name": "Archive"},
-  {"name": "Trash"},
-  {"name": "Spam"}
-]
+{
+ "mailboxes": [
+  {
+   "id": "INBOX",
+   "name": "INBOX",
+   "role": null,
+   "total": null,
+   "unread": null
+  },
+  {
+   "id": "Drafts",
+   "name": "Drafts",
+   "role": null,
+   "total": null,
+   "unread": null
+  },
+  {
+   "id": "Sent",
+   "name": "Sent",
+   "role": null,
+   "total": null,
+   "unread": null
+  },
+  {
+   "id": "Archive",
+   "name": "Archive",
+   "role": null,
+   "total": null,
+   "unread": null
+  },
+  {
+   "id": "Trash",
+   "name": "Trash",
+   "role": null,
+   "total": null,
+   "unread": null
+  },
+  {
+   "id": "Spam",
+   "name": "Spam",
+   "role": null,
+   "total": null,
+   "unread": null
+  }
+ ],
+ "errors": []
+}

@@ -127,11 +127,11 @@ function M.poll()
 
   if buf_type == 'thread-listing' then
     -- Thread mode: re-fetch envelopes (v3 has no thread command) as edges
-    local compat = require('himalaya.domain.compat')
-    local query = compat.query(vim.b[bufnr].himalaya_query or '')
+    local v3 = require('himalaya.domain.v3')
+    local query = vim.b[bufnr].himalaya_query or ''
     sync_job = request.json({
-      cmd = compat.list_cmd(query),
-      args = compat.list_args(account_flag(account), folder, 500, 1, query),
+      cmd = v3.list_cmd(query),
+      args = v3.list_args(account_flag(account), folder, 500, 1, query),
       msg = 'Background sync (threads)',
       silent = true,
       is_stale = function()
@@ -145,7 +145,7 @@ function M.poll()
         if not vim.api.nvim_win_is_valid(listing_win) then
           return
         end
-        data = compat.as_edges(data)
+        data = v3.as_edges(data)
 
         -- Build new ID set from edges (both endpoints of each tuple)
         local new_ids_set = {}
@@ -206,12 +206,12 @@ function M.poll()
     -- Flat mode: re-fetch envelope list
     local page = vim.b[bufnr].himalaya_page or 1
     local page_size = vim.b[bufnr].himalaya_page_size or 50
-    local compat = require('himalaya.domain.compat')
-    local query = compat.query(vim.b[bufnr].himalaya_query or '')
+    local v3 = require('himalaya.domain.v3')
+    local query = vim.b[bufnr].himalaya_query or ''
 
     sync_job = request.json({
-      cmd = compat.list_cmd(query),
-      args = compat.list_args(account_flag(account), folder, page_size, page, query),
+      cmd = v3.list_cmd(query),
+      args = v3.list_args(account_flag(account), folder, page_size, page, query),
       msg = 'Background sync',
       silent = true,
       is_stale = function()

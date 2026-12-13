@@ -85,8 +85,8 @@ describe('himalaya.mock', function()
     it('filters envelopes by subject query', function()
       local received
       mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 50, 1, 'subject alpha' },
+        cmd = 'envelope list %s -m %q --page-size %d --page %d',
+        args = { {}, 'INBOX', 50, 1, 'subject:alpha' },
         on_data = function(d)
           received = d
         end,
@@ -105,8 +105,8 @@ describe('himalaya.mock', function()
     it('filters envelopes by from query', function()
       local received
       mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 50, 1, 'from bob' },
+        cmd = 'envelope list %s -m %q --page-size %d --page %d',
+        args = { {}, 'INBOX', 50, 1, 'from:bob' },
         on_data = function(d)
           received = d
         end,
@@ -115,18 +115,18 @@ describe('himalaya.mock', function()
         return received ~= nil
       end)
       assert.is_not_nil(received)
-      -- Bob: UIDs 1, 5, 10
+      -- Bob: three fixture messages
       assert.are.equal(3, #received)
       for _, env in ipairs(received) do
-        assert.is_truthy(env.from.name:lower():find('bob'))
+        assert.is_truthy(env.from[1].name:lower():find('bob'))
       end
     end)
 
     it('filters envelopes by compound query', function()
       local received
       mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 50, 1, '(subject alpha or body alpha) and from bob' },
+        cmd = 'envelope list %s -m %q --page-size %d --page %d',
+        args = { {}, 'INBOX', 50, 1, 'subject:alpha from:bob' },
         on_data = function(d)
           received = d
         end,
@@ -135,19 +135,18 @@ describe('himalaya.mock', function()
         return received ~= nil
       end)
       assert.is_not_nil(received)
-      -- Only Bob's messages about Alpha match (UIDs 1, 5)
       assert.are.equal(2, #received)
       for _, env in ipairs(received) do
         assert.is_truthy(env.subject:lower():find('alpha'))
-        assert.is_truthy(env.from.name:lower():find('bob'))
+        assert.is_truthy(env.from[1].name:lower():find('bob'))
       end
     end)
 
     it('filters envelopes by flag query', function()
       local received
       mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 50, 1, 'flag flagged' },
+        cmd = 'envelope list %s -m %q --page-size %d --page %d',
+        args = { {}, 'INBOX', 50, 1, 'is:flagged' },
         on_data = function(d)
           received = d
         end,
@@ -156,12 +155,11 @@ describe('himalaya.mock', function()
         return received ~= nil
       end)
       assert.is_not_nil(received)
-      -- Flagged: UIDs 11, 16, 19
       assert.are.equal(3, #received)
       for _, env in ipairs(received) do
         local has_flagged = false
         for _, f in ipairs(env.flags) do
-          if f == 'Flagged' then
+          if f.iana == 'flagged' then
             has_flagged = true
           end
         end
@@ -172,8 +170,8 @@ describe('himalaya.mock', function()
     it('filters envelopes with not flag query', function()
       local received
       mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 50, 1, 'not flag seen' },
+        cmd = 'envelope list %s -m %q --page-size %d --page %d',
+        args = { {}, 'INBOX', 50, 1, 'not is:read' },
         on_data = function(d)
           received = d
         end,
@@ -182,12 +180,11 @@ describe('himalaya.mock', function()
         return received ~= nil
       end)
       assert.is_not_nil(received)
-      -- Without Seen: UIDs 5, 14, 16
       assert.are.equal(3, #received)
       for _, env in ipairs(received) do
         local has_seen = false
         for _, f in ipairs(env.flags) do
-          if f == 'Seen' then
+          if f.iana == 'seen' then
             has_seen = true
           end
         end
@@ -195,11 +192,11 @@ describe('himalaya.mock', function()
       end
     end)
 
-    it('ignores order by suffix in query', function()
+    it('date terms never filter the fixture set out', function()
       local received
       mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 50, 1, 'order by date desc' },
+        cmd = 'envelope list %s -m %q --page-size %d --page %d',
+        args = { {}, 'INBOX', 50, 1, 'date:2024-01-01..' },
         on_data = function(d)
           received = d
         end,
@@ -208,49 +205,23 @@ describe('himalaya.mock', function()
         return received ~= nil
       end)
       assert.is_not_nil(received)
-      -- Should return all 19 INBOX envelopes
       assert.are.equal(19, #received)
     end)
 
-    it('reverses envelope order for order by asc', function()
-      local desc_result, asc_result
-      mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 5, 1, 'order by date desc' },
-        on_data = function(d)
-          desc_result = d
-        end,
-      })
-      mock.json({
-        cmd = 'envelope list --folder %s %s --page-size %d --page %d %s',
-        args = { 'INBOX', '', 5, 1, 'order by date asc' },
-        on_data = function(d)
-          asc_result = d
-        end,
-      })
-      vim.wait(100, function()
-        return desc_result ~= nil and asc_result ~= nil
-      end)
-      -- First element of desc should be last element of asc
-      assert.are.equal(desc_result[1].id, asc_result[#asc_result].id)
-      assert.are.equal(desc_result[#desc_result].id, asc_result[1].id)
-    end)
-
-    it('routes envelope thread command', function()
-      local received
-      mock.json({
-        cmd = 'envelope thread --folder %s %s %s',
-        args = { 'INBOX', '', '' },
-        on_data = function(d)
-          received = d
-        end,
-      })
-      vim.wait(100, function()
-        return received ~= nil
-      end)
-      assert.is_not_nil(received)
-      -- 4 threads (5+3+2+3 = 13 edges) + 6 standalone = 19 edges total
-      assert.are.equal(19, #received)
+    it('threads synthesize client-side from fixture references', function()
+      local v3m = require('himalaya.domain.v3')
+      local mdata = require('himalaya.mock.data')
+      local envs = mdata.envelopes('INBOX', 100, 1)
+      local edges = v3m.thread_edges(envs)
+      assert.are.equal(#envs, #edges)
+      local linked = 0
+      for _, e in ipairs(edges) do
+        if tostring(e[1].id) ~= '0' then
+          linked = linked + 1
+        end
+      end
+      -- 9 of the 19 fixture messages reply to another listed message
+      assert.are.equal(9, linked)
     end)
 
     it('returns empty table for unknown commands', function()
@@ -318,10 +289,10 @@ describe('himalaya.mock', function()
       assert.is_truthy(received:find('Project Alpha release timeline'))
     end)
 
-    it('routes template write command', function()
+    it('routes message compose command', function()
       local received
       mock.plain({
-        cmd = 'template write %s',
+        cmd = 'message compose %s',
         args = { '' },
         on_data = function(d)
           received = d
@@ -335,10 +306,10 @@ describe('himalaya.mock', function()
       assert.is_truthy(received:find('Subject:'))
     end)
 
-    it('routes template reply command', function()
+    it('routes message reply command', function()
       local received
       mock.plain({
-        cmd = 'template reply %s --folder %s %s',
+        cmd = 'message reply %s -m %q %s',
         args = { '', 'INBOX', '19' },
         on_data = function(d)
           received = d
@@ -352,10 +323,10 @@ describe('himalaya.mock', function()
       assert.is_truthy(received:find('events@techconf.io'))
     end)
 
-    it('routes template forward command', function()
+    it('routes message forward command', function()
       local received
       mock.plain({
-        cmd = 'template forward %s --folder %s %s',
+        cmd = 'message forward %s -m %q %s',
         args = { '', 'INBOX', '19' },
         on_data = function(d)
           received = d
@@ -387,8 +358,8 @@ describe('himalaya.mock', function()
     it('routes flag add command', function()
       local received
       mock.plain({
-        cmd = 'flag add %s --folder %s %s %s',
-        args = { '', 'INBOX', 'Seen', '1' },
+        cmd = 'flag add %s -m %q -f %q %s',
+        args = { '', 'INBOX', 'seen', '1' },
         on_data = function(d)
           received = d
         end,
@@ -514,7 +485,7 @@ describe('himalaya.mock.data', function()
         assert.is_not_nil(env.id)
         assert.is_not_nil(env.subject)
         assert.is_not_nil(env.from)
-        assert.is_not_nil(env.from.name)
+        assert.is_not_nil(env.from[1].name)
         assert.is_not_nil(env.date)
         assert.is_not_nil(env.flags)
       end
@@ -549,7 +520,7 @@ describe('himalaya.mock.data', function()
     end)
 
     it('returns empty for non-INBOX folders', function()
-      local edges = data.thread_edges('Sent')
+      local edges = data.thread_edges('Spam')
       assert.are.same({}, edges)
     end)
 

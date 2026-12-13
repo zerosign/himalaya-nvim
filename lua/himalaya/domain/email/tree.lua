@@ -65,14 +65,20 @@ function M.build(edges, opts)
     return {}
   end
 
-  -- Normalize from fields upfront
-  for _, edge in ipairs(edges) do
-    local parent, child = edge[1], edge[2]
-    if type(child.from) == 'string' then
-      child.from = { name = child.from }
+  -- Normalize address fields upfront: v3 emits from/to as arrays of
+  -- {name,email}; the tree and its sort keys want one object each
+  local function norm_addr_field(node, field)
+    local v = node[field]
+    if type(v) == 'string' then
+      node[field] = { name = v }
+    elseif type(v) == 'table' and type(v[1]) == 'table' then
+      node[field] = { name = v[1].name or '', addr = v[1].email or '', email = v[1].email or '' }
     end
-    if type(parent.from) == 'string' then
-      parent.from = { name = parent.from }
+  end
+  for _, edge in ipairs(edges) do
+    for _, node in ipairs({ edge[1], edge[2] }) do
+      norm_addr_field(node, 'from')
+      norm_addr_field(node, 'to')
     end
   end
 

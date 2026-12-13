@@ -33,15 +33,21 @@ describe('himalaya.domain.email.flags', function()
     end)
 
     it('returns true when Seen flag is absent', function()
-      assert.is_true(flags.is_unseen({ flags = { 'Answered' } }))
+      assert.is_true(flags.is_unseen({ flags = { { iana = 'answered', raw = '\\Answered' } } }))
     end)
 
     it('returns false when Seen flag is present', function()
-      assert.is_false(flags.is_unseen({ flags = { 'Seen' } }))
+      assert.is_false(flags.is_unseen({ flags = { { iana = 'seen', raw = '\\Seen' } } }))
     end)
 
     it('returns false when Seen is among multiple flags', function()
-      assert.is_false(flags.is_unseen({ flags = { 'Answered', 'Seen', 'Flagged' } }))
+      assert.is_false(flags.is_unseen({
+        flags = {
+          { iana = 'answered', raw = '\\Answered' },
+          { iana = 'seen', raw = '\\Seen' },
+          { iana = 'flagged', raw = '\\Flagged' },
+        },
+      }))
     end)
   end)
 
@@ -51,17 +57,17 @@ describe('himalaya.domain.email.flags', function()
     end)
 
     it('returns true when Seen flag is present', function()
-      assert.is_true(flags.is_seen({ flags = { 'Seen' } }))
+      assert.is_true(flags.is_seen({ flags = { { iana = 'seen', raw = '\\Seen' } } }))
     end)
   end)
 
   describe('count_unseen', function()
     it('counts envelopes without Seen flag', function()
       local envelopes = {
-        { flags = { 'Seen' } },
-        { flags = { 'Answered' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
+        { flags = { { iana = 'answered', raw = '\\Answered' } } },
         {},
-        { flags = { 'Seen', 'Flagged' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } } },
       }
       assert.equals(1, flags.count_unseen(envelopes))
     end)
@@ -77,7 +83,7 @@ describe('himalaya.domain.email.flags', function()
     end)
 
     it('is a no-op when himalaya_debug is unset', function()
-      flags.debug_flags('test', { { flags = { 'Seen' } } })
+      flags.debug_flags('test', { { flags = { { iana = 'seen', raw = '\\Seen' } } } })
     end)
 
     it('logs seen, unseen, and unknown counts', function()
@@ -85,8 +91,8 @@ describe('himalaya.domain.email.flags', function()
       local orig_echo = vim.api.nvim_echo
       vim.api.nvim_echo = function() end
       flags.debug_flags('test', {
-        { flags = { 'Seen' } },
-        { flags = { 'Answered' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
+        { flags = { { iana = 'answered', raw = '\\Answered' } } },
         {},
       })
       vim.api.nvim_echo = orig_echo
@@ -99,7 +105,7 @@ describe('himalaya.domain.email.flags', function()
     end)
 
     it('is a no-op when himalaya_debug is unset', function()
-      flags.debug_flags_rows('test', { { env = { flags = { 'Seen' } } } })
+      flags.debug_flags_rows('test', { { env = { flags = { { iana = 'seen', raw = '\\Seen' } } } } })
     end)
 
     it('extracts envs from rows and logs', function()
@@ -107,7 +113,7 @@ describe('himalaya.domain.email.flags', function()
       local orig_echo = vim.api.nvim_echo
       vim.api.nvim_echo = function() end
       flags.debug_flags_rows('test', {
-        { env = { flags = { 'Seen' } } },
+        { env = { flags = { { iana = 'seen', raw = '\\Seen' } } } },
         { env = {} },
       })
       vim.api.nvim_echo = orig_echo
@@ -117,10 +123,10 @@ describe('himalaya.domain.email.flags', function()
   describe('count_unseen_rows', function()
     it('counts rows whose .env lacks Seen flag', function()
       local rows = {
-        { env = { flags = { 'Seen' } } },
-        { env = { flags = { 'Answered' } } },
+        { env = { flags = { { iana = 'seen', raw = '\\Seen' } } } },
+        { env = { flags = { { iana = 'answered', raw = '\\Answered' } } } },
         { env = {} },
-        { env = { flags = { 'Seen', 'Flagged' } } },
+        { env = { flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } } } },
       }
       assert.equals(1, flags.count_unseen_rows(rows))
     end)

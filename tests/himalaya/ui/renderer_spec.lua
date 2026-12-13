@@ -12,7 +12,10 @@ describe('himalaya.ui.renderer', function()
 
   describe('format_flags', function()
     it('puts ! in slot 1 for flagged', function()
-      assert.are.equal('!   ', renderer.format_flags({ flags = { 'Seen', 'Flagged' } }))
+      assert.are.equal(
+        '!   ',
+        renderer.format_flags({ flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } } })
+      )
     end)
 
     it('puts * in slot 2 for unseen', function()
@@ -20,23 +23,31 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('puts R in slot 3 for answered', function()
-      assert.are.equal('  R ', renderer.format_flags({ flags = { 'Seen', 'Answered' } }))
+      assert.are.equal(
+        '  R ',
+        renderer.format_flags({
+          flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'answered', raw = '\\Answered' } },
+        })
+      )
     end)
 
     it('puts @ in slot 4 for attachment', function()
-      assert.are.equal('   @', renderer.format_flags({ flags = { 'Seen' }, has_attachment = true }))
+      assert.are.equal(
+        '   @',
+        renderer.format_flags({ flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = true })
+      )
     end)
 
     it('returns all spaces for seen envelope', function()
-      assert.are.equal('    ', renderer.format_flags({ flags = { 'Seen' } }))
+      assert.are.equal('    ', renderer.format_flags({ flags = { { iana = 'seen', raw = '\\Seen' } } }))
     end)
 
     it('fills all slots when all flags present', function()
       assert.are.equal(
         '!*R@',
         renderer.format_flags({
-          flags = { 'Answered', 'Flagged' },
-          has_attachment = true,
+          flags = { { iana = 'answered', raw = '\\Answered' }, { iana = 'flagged', raw = '\\Flagged' } },
+          hasAttachment = true,
         })
       )
     end)
@@ -143,9 +154,9 @@ describe('himalaya.ui.renderer', function()
         {
           id = '1',
           flags = {},
-          has_attachment = false,
+          hasAttachment = false,
           subject = 'Test subject',
-          from = { name = 'Alice', addr = 'alice@example.com' },
+          from = { { name = 'Alice', email = 'alice@example.com' } },
           date = '2024-01-15 09:30:00',
         },
       }
@@ -169,9 +180,9 @@ describe('himalaya.ui.renderer', function()
       local envelopes = {
         {
           id = '42',
-          flags = { 'Seen' },
+          flags = { { iana = 'seen', raw = '\\Seen' } },
           subject = 'Hello',
-          from = { name = 'Bob', addr = 'bob@test.com' },
+          from = { { name = 'Bob', email = 'bob@test.com' } },
           date = '2024-02-01 14:00:00',
         },
       }
@@ -186,7 +197,7 @@ describe('himalaya.ui.renderer', function()
       local envelopes = {
         {
           id = '5',
-          flags = { 'Seen' },
+          flags = { { iana = 'seen', raw = '\\Seen' } },
           subject = 'Multi sender',
           from = { { name = 'Carol', addr = 'carol@test.com' } },
           date = '2024-03-01 10:00:00',
@@ -202,7 +213,7 @@ describe('himalaya.ui.renderer', function()
           id = '7',
           flags = {},
           subject = 'Unread',
-          from = { name = 'Dave', addr = 'dave@test.com' },
+          from = { { name = 'Dave', email = 'dave@test.com' } },
           date = '2024-04-01 08:00:00',
         },
       }
@@ -225,7 +236,9 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('puts custom flagged icon in slot 1', function()
-      local result = renderer.format_flags({ flags = { 'Seen', 'Flagged' } })
+      local result = renderer.format_flags({
+        flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } },
+      })
       assert.is_truthy(result:find('\xf3\xb0\x88\xbf'))
     end)
 
@@ -235,12 +248,14 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('puts custom answered icon in slot 3', function()
-      local result = renderer.format_flags({ flags = { 'Seen', 'Answered' } })
+      local result = renderer.format_flags({
+        flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'answered', raw = '\\Answered' } },
+      })
       assert.is_truthy(result:find('\xef\x84\x92'))
     end)
 
     it('puts custom attachment icon in slot 4', function()
-      local result = renderer.format_flags({ flags = { 'Seen' }, has_attachment = true })
+      local result = renderer.format_flags({ flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = true })
       assert.is_truthy(result:find('\xef\x83\x86'))
     end)
 
@@ -317,9 +332,9 @@ describe('himalaya.ui.renderer', function()
       local envelopes = {
         {
           id = '1',
-          flags = { 'Seen' },
+          flags = { { iana = 'seen', raw = '\\Seen' } },
           subject = 'Test subject',
-          from = { name = 'Alice Smith', addr = 'alice@example.com' },
+          from = { { name = 'Alice Smith', email = 'alice@example.com' } },
           date = '2024-01-15 09:30:00',
         },
       }
@@ -345,9 +360,9 @@ describe('himalaya.ui.renderer', function()
       {
         id = '1',
         flags = {},
-        has_attachment = false,
+        hasAttachment = false,
         subject = 'Test subject',
-        from = { name = 'Alice', addr = 'alice@example.com' },
+        from = { { name = 'Alice', email = 'alice@example.com' } },
         date = '2024-01-15 09:30:00',
       },
     }
@@ -435,10 +450,10 @@ describe('himalaya.ui.renderer', function()
       local seen_envs = {
         {
           id = '1',
-          flags = { 'Seen' },
-          has_attachment = false,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          hasAttachment = false,
           subject = 'Test subject',
-          from = { name = 'Alice', addr = 'alice@example.com' },
+          from = { { name = 'Alice', email = 'alice@example.com' } },
           date = '2024-01-15 09:30:00',
         },
       }
@@ -460,9 +475,9 @@ describe('himalaya.ui.renderer', function()
       {
         id = '1',
         flags = {},
-        has_attachment = false,
+        hasAttachment = false,
         subject = 'Test subject',
-        from = { name = 'Alice', addr = 'alice@example.com' },
+        from = { { name = 'Alice', email = 'alice@example.com' } },
         date = '2024-01-15 09:30:00',
       },
     }
@@ -521,7 +536,13 @@ describe('himalaya.ui.renderer', function()
 
     it('render() populates result.ids', function()
       local envs = {
-        { id = '42', flags = { 'Seen' }, subject = 'A', from = { name = 'X' }, date = '2024-01-01 10:00:00' },
+        {
+          id = '42',
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'A',
+          from = { name = 'X' },
+          date = '2024-01-01 10:00:00',
+        },
         { id = '99', flags = {}, subject = 'B', from = { name = 'Y' }, date = '2024-01-02 10:00:00' },
       }
       local result = renderer.render(envs, 80)
@@ -546,21 +567,26 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('returns empty string for seen email with no special flags', function()
-      assert.are.equal('', renderer.format_flags_compact({ flags = { 'Seen' } }))
+      assert.are.equal('', renderer.format_flags_compact({ flags = { { iana = 'seen', raw = '\\Seen' } } }))
     end)
 
     it('returns all active flags concatenated', function()
       assert.are.equal(
         '!*R@',
         renderer.format_flags_compact({
-          flags = { 'Answered', 'Flagged' },
-          has_attachment = true,
+          flags = { { iana = 'answered', raw = '\\Answered' }, { iana = 'flagged', raw = '\\Flagged' } },
+          hasAttachment = true,
         })
       )
     end)
 
     it('returns only flagged symbol when only flagged', function()
-      assert.are.equal('!', renderer.format_flags_compact({ flags = { 'Seen', 'Flagged' } }))
+      assert.are.equal(
+        '!',
+        renderer.format_flags_compact({
+          flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } },
+        })
+      )
     end)
   end)
 end)

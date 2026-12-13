@@ -152,15 +152,8 @@ function M.apply_highlights(bufnr, envelopes, opts)
 
     -- Column extmarks only for confirmed-unseen lines (nil flags = unknown, skip)
     local env = envelopes[i]
-    local flags = env and env.flags
-    if flags then
-      local seen = false
-      for _, f in ipairs(flags) do
-        if f == 'Seen' then
-          seen = true
-          break
-        end
-      end
+    if env and env.flags then
+      local seen = require('himalaya.domain.v3').has_flag(env, 'seen')
       if not seen then
         local ranges = {}
         ranges[1] = { 0, seps[1][1] }

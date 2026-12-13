@@ -768,7 +768,7 @@ describe('himalaya.sync thread-listing path', function()
     local captured = setup_thread_sync()
     local bufnr = make_thread_buf({ 10 })
     vim.b[bufnr].himalaya_envelopes = {
-      { id = 10, flags = { 'Seen' }, has_attachment = true },
+      { id = 10, flags = { { iana = 'seen', raw = '\\Seen' } }, hasAttachment = true },
     }
 
     local set_state_rows

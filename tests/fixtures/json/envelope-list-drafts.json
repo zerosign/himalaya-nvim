@@ -1,10 +1,29 @@
 [
-  {
-    "id": "1",
-    "subject": "Draft: Meeting agenda",
-    "from": {"name": "Alice Foobar", "addr": "alice@localhost"},
-    "date": "2025-01-15T07:00:00+00:00",
-    "flags": ["Draft"],
-    "has_attachment": false
-  }
+ {
+  "id": "1",
+  "messageId": "<drafts-1@example.org>",
+  "inReplyTo": [],
+  "flags": [
+   {
+    "iana": "draft",
+    "raw": "\\Draft"
+   }
+  ],
+  "subject": "Draft: Meeting agenda",
+  "from": [
+   {
+    "name": "Alice Foobar",
+    "addr": "alice@localhost"
+   }
+  ],
+  "to": [
+   {
+    "name": "Me",
+    "email": "me@example.org"
+   }
+  ],
+  "date": "2025-01-15T07:00:00+00:00",
+  "size": 1024,
+  "hasAttachment": false
+ }
 ]

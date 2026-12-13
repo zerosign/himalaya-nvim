@@ -125,7 +125,7 @@ local function on_exit(cmd, opts, parse_fn)
       end
     end
 
-    local data = parse_fn(stdout)
+    local data, meta = parse_fn(stdout)
     if data == nil then
       if opts.on_error then
         opts.on_error()
@@ -133,15 +133,15 @@ local function on_exit(cmd, opts, parse_fn)
       return
     end
 
-    -- Surface v3's per-item failures (the array, not the exit code, is the
-    -- canonical signal) so partial results never masquerade as clean ones.
-    if type(data) == 'table' and data.errors and #data.errors > 0 and not opts.silent then
-      local first = data.errors[1]
+    -- v3 reports per-item failures in the payload itself (and exits 3);
+    -- the errors array, not the exit code, is the canonical signal
+    if meta and meta.errors and #meta.errors > 0 and not opts.silent then
+      local first = meta.errors[1]
       local detail = type(first) == 'table' and (first.error or first.code or '') or tostring(first)
-      log.warn(string.format('%s: %d item(s) failed (first: %s)', opts.msg or 'himalaya', #data.errors, detail))
+      log.warn(string.format('%s: %d item(s) failed (first: %s)', opts.msg or 'himalaya', #meta.errors, detail))
     end
 
-    opts.on_data(data)
+    opts.on_data(data, meta)
     vim.cmd('redraw')
   end
 end
@@ -168,7 +168,7 @@ function M.json(opts)
         end
         return nil
       end
-      return require('himalaya.domain.compat').output(data)
+      return require('himalaya.domain.v3').unwrap(data)
     end),
   })
 end

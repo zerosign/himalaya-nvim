@@ -9,7 +9,7 @@ local flags_util = require('himalaya.domain.email.flags')
 local perf = require('himalaya.perf')
 local job = require('himalaya.job')
 local win = require('himalaya.ui.win')
-local compat = require('himalaya.domain.compat')
+local v3 = require('himalaya.domain.v3')
 
 local M = {}
 
@@ -150,11 +150,10 @@ end
 --- @param sort string  sort clause without 'order by' prefix (may be empty)
 --- @return string
 local function build_cli_query(filter, _sort)
-  -- v3 has no `order by` clause and no query positional on `envelope list`:
-  -- the query is translated to the v3 grammar and dispatched to
-  -- `envelope search` by compat.list_cmd, while sort runs client-side
-  -- (compat.sort_envs). `sort` stays in the signature for callers/caches.
-  return compat.query(filter)
+  -- The search popup composes native v3 pimdir SEARCH 8 terms (field:value,
+  -- is:<flag>, date:a..b); `order by` is gone in v3 and sorting runs
+  -- client-side (v3.sort_envs). `sort` stays in the signature for callers.
+  return filter or ''
 end
 
 --- Restore cursor position after a listing re-render.
@@ -241,15 +240,15 @@ end
 --- Internal callback for list_with — populates the envelope listing buffer.
 --- @param sort string  sort clause (e.g. 'date desc')
 --- @param fetch_offset? number actual CLI data offset (defaults to (page-1)*pg_size)
-local function on_list_with(account, folder, page, pg_size, qry, sort, data, fetch_offset)
+local function on_list_with(account, folder, page, pg_size, qry, sort, data, fetch_offset, meta)
   local acct_flag = account_flag(account)
   local acct_flag_str = table.concat(acct_flag, ' ')
   local cli_qry = build_cli_query(qry, sort)
   probe.reset_if_changed(acct_flag_str, folder, cli_qry)
 
   local cache_key = acct_flag_str .. '\0' .. folder .. '\0' .. cli_qry
-  if data.total then
-    probe.set_total(cache_key, data.total)
+  if meta and meta.total then
+    probe.set_total(cache_key, meta.total)
   end
   probe.set_total_from_data(cache_key, page, pg_size, #data)
   local total_str = probe.total_pages_str(cache_key, pg_size)
@@ -446,20 +445,20 @@ function M.list_with(account, folder, page, qry, sort)
   -- Normal fetch: doubled page size for cache priming.
   local function do_fetch(cli_page, batch_offset)
     fetch_job = request.json({
-      cmd = compat.list_cmd(cli_qry),
-      args = compat.list_args(acct_flag, folder, fetch_ps, cli_page, cli_qry),
+      cmd = v3.list_cmd(cli_qry),
+      args = v3.list_args(acct_flag, folder, fetch_ps, cli_page, cli_qry),
       msg = string.format('Fetching %s envelopes', folder),
       is_stale = function()
         return my_gen ~= fetch_generation
       end,
       on_error = on_error,
-      on_data = function(data)
+      on_data = function(data, meta)
         fetch_job = nil
         if not vim.api.nvim_win_is_valid(listing_win) then
           return
         end
         vim.api.nvim_win_call(listing_win, function()
-          on_list_with(account, folder, page, ps, qry, sort, compat.sort_envs(data, sort), batch_offset)
+          on_list_with(account, folder, page, ps, qry, sort, v3.sort_envs(data, sort), batch_offset, meta)
         end)
       end,
     })
@@ -474,8 +473,8 @@ function M.list_with(account, folder, page, qry, sort)
     local function search_batch(cli_page)
       local batch_offset = (cli_page - 1) * fetch_ps
       fetch_job = request.json({
-        cmd = compat.list_cmd(cli_qry),
-        args = compat.list_args(acct_flag, folder, fetch_ps, cli_page, cli_qry),
+        cmd = v3.list_cmd(cli_qry),
+        args = v3.list_args(acct_flag, folder, fetch_ps, cli_page, cli_qry),
         msg = string.format('Fetching %s envelopes', folder),
         is_stale = function()
           return my_gen ~= fetch_generation
@@ -486,7 +485,7 @@ function M.list_with(account, folder, page, qry, sort)
           page = 1
           do_fetch(1, 0)
         end,
-        on_data = function(data)
+        on_data = function(data, meta)
           fetch_job = nil
           if not vim.api.nvim_win_is_valid(listing_win) then
             return
@@ -497,7 +496,7 @@ function M.list_with(account, folder, page, qry, sort)
               local actual_page = math.floor((batch_offset + i - 1) / ps) + 1
               saved_cursor_id = target_id
               vim.api.nvim_win_call(listing_win, function()
-                on_list_with(account, folder, actual_page, ps, qry, sort, compat.sort_envs(data, sort), batch_offset)
+                on_list_with(account, folder, actual_page, ps, qry, sort, v3.sort_envs(data, sort), batch_offset, meta)
               end)
               return
             end
@@ -886,7 +885,19 @@ local function get_current_flags()
   local id = get_email_id_under_cursor()
   for _, env in ipairs(envelopes) do
     if tostring(env.id) == id then
-      return env.flags or {}
+      local out = {}
+      for _, f in ipairs(env.flags or {}) do
+        if type(f) == 'table' then
+          if f.iana and f.iana ~= vim.NIL and f.iana ~= '' then
+            out[#out + 1] = f.iana
+          elseif f.raw and f.raw ~= vim.NIL then
+            out[#out + 1] = f.raw
+          end
+        elseif type(f) == 'string' then
+          out[#out + 1] = f
+        end
+      end
+      return out
     end
   end
   return {}
@@ -1169,21 +1180,31 @@ local function schedule_phase2_refetch(bufnr)
       resize_generation = resize_generation + 1
       local my_gen = resize_generation
       resize_job = request.json({
-        cmd = compat.list_cmd(resize_cli_qry),
-        args = compat.list_args(account_flag(account), folder_cur, ps, cur_page, resize_cli_qry),
+        cmd = v3.list_cmd(resize_cli_qry),
+        args = v3.list_args(account_flag(account), folder_cur, ps, cur_page, resize_cli_qry),
         msg = 'Refetching page after resize',
         silent = true,
         is_stale = function()
           return my_gen ~= resize_generation
         end,
-        on_data = function(data)
+        on_data = function(data, meta)
           resize_job = nil
           if not vim.api.nvim_win_is_valid(listing_win) then
             return
           end
           saved_cursor_id = cursor_id
           vim.api.nvim_win_call(listing_win, function()
-            on_list_with(account, folder_cur, cur_page, ps, cur_query, cur_sort, compat.sort_envs(data, cur_sort))
+            on_list_with(
+              account,
+              folder_cur,
+              cur_page,
+              ps,
+              cur_query,
+              cur_sort,
+              v3.sort_envs(data, cur_sort),
+              nil,
+              meta
+            )
           end)
         end,
       })

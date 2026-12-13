@@ -4,6 +4,17 @@ local M = {}
 
 local default_flags = { 'seen', 'answered', 'flagged', 'draft', 'important', 'junk' }
 
+--- v3 search-popup terms (pimdir SEARCH 8): the flag predicate `is:<x>`
+--- plus `tag:<keyword>` entries from the custom flags config.
+function M.search_terms()
+  local cfg = config.get()
+  local terms = { 'is:unread', 'is:read', 'is:flagged', 'is:answered', 'is:draft' }
+  for _, c in ipairs(cfg.custom_flags or {}) do
+    terms[#terms + 1] = 'tag:' .. c:lower()
+  end
+  return terms
+end
+
 function M.complete_list()
   local cfg = config.get()
   local all = vim.list_extend(vim.deepcopy(default_flags), cfg.custom_flags)
@@ -15,16 +26,30 @@ end
 --- @param env table
 --- @return boolean
 function M.is_unseen(env)
-  local flags = env.flags
-  if not flags then
+  if not env.flags then
     return false
   end
-  for _, f in ipairs(flags) do
-    if f == 'Seen' then
-      return false
+  return not require('himalaya.domain.v3').has_flag(env, 'seen')
+end
+
+--- CLI tokens for an envelope's current flags: IANA names where present,
+--- raw keywords otherwise. Feeds the flag-remove picker and `flag` args.
+--- @param env table
+--- @return string[]
+function M.token_list(env)
+  local out = {}
+  for _, f in ipairs(env and env.flags or {}) do
+    if type(f) == 'table' then
+      if f.iana and f.iana ~= vim.NIL and f.iana ~= '' then
+        out[#out + 1] = f.iana
+      elseif f.raw and f.raw ~= vim.NIL then
+        out[#out + 1] = f.raw
+      end
+    elseif type(f) == 'string' then
+      out[#out + 1] = f
     end
   end
-  return true
+  return out
 end
 
 --- Check whether an envelope has the Seen flag.

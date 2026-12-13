@@ -176,8 +176,8 @@ describe('himalaya.ui.listing', function()
     it('applies 9 extmarks on unseen lines (5 columns + 4 separators)', function()
       listing.apply_highlights(buf, {
         { flags = {} },
-        { flags = { 'Seen' } },
-        { flags = { 'Flagged' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
+        { flags = { { iana = 'flagged', raw = '\\Flagged' } } },
       })
       local ns = vim.api.nvim_create_namespace('himalaya_seen')
       -- Line 1 (unseen): 5 columns + 4 separators = 9
@@ -188,8 +188,8 @@ describe('himalaya.ui.listing', function()
     it('applies 4 extmarks on seen lines (separators only)', function()
       listing.apply_highlights(buf, {
         { flags = {} },
-        { flags = { 'Seen' } },
-        { flags = { 'Flagged' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
+        { flags = { { iana = 'flagged', raw = '\\Flagged' } } },
       })
       local ns = vim.api.nvim_create_namespace('himalaya_seen')
       -- Line 2 (seen): 4 separators only
@@ -200,7 +200,7 @@ describe('himalaya.ui.listing', function()
     it('applies 4 extmarks on nil-flags lines (unknown state, separators only)', function()
       listing.apply_highlights(buf, {
         { flags = {} },
-        { flags = { 'Seen' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
         {},
       })
       local ns = vim.api.nvim_create_namespace('himalaya_seen')
@@ -223,7 +223,7 @@ describe('himalaya.ui.listing', function()
 
       -- Second pass: first line now seen — should drop to 4 + 9 + 9 = 22
       listing.apply_highlights(buf, {
-        { flags = { 'Seen' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
         { flags = {} },
         { flags = {} },
       })
@@ -240,7 +240,7 @@ describe('himalaya.ui.listing', function()
       })
       listing.apply_highlights(buf_compact, {
         { flags = {} },
-        { flags = { 'Seen' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
       }, { flags_compacted = true })
       local ns = vim.api.nvim_create_namespace('himalaya_seen')
       -- Line 1 (unseen): 4 columns + 3 separators = 7
@@ -261,7 +261,7 @@ describe('himalaya.ui.listing', function()
       })
       listing.apply_highlights(buf_compact, {
         { flags = {} },
-        { flags = { 'Seen' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
       }, { ids_compacted = true })
       local ns = vim.api.nvim_create_namespace('himalaya_seen')
       -- Line 1 (unseen): 4 columns + 3 separators = 7
@@ -282,7 +282,7 @@ describe('himalaya.ui.listing', function()
       })
       listing.apply_highlights(buf_compact, {
         { flags = {} },
-        { flags = { 'Seen' } },
+        { flags = { { iana = 'seen', raw = '\\Seen' } } },
       }, { flags_compacted = true, ids_compacted = true })
       local ns = vim.api.nvim_create_namespace('himalaya_seen')
       -- Line 1 (unseen): 3 columns + 2 separators = 5

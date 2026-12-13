@@ -52,7 +52,8 @@ end
 
 --- @return table[]
 function M.folders()
-  return read_json('json/folder-list.json') or {}
+  local d = read_json('json/folder-list.json') or {}
+  return d.mailboxes or d
 end
 
 --- Return envelopes for a folder, paginated.
@@ -90,15 +91,11 @@ function M.envelopes(folder, page_size, page, filter)
   return result
 end
 
---- Return thread edges for a folder.
---- Each edge is {parent_env, child_env, depth}.
---- @param folder string
---- @return table[]
+--- Thread edges for a folder: synthesizes the v1 wire shape
+--- ({parent_env, child_env, depth}) from the flat v3 fixture list, exactly
+--- as the live path does via himalaya.domain.v3.thread_edges.
 function M.thread_edges(folder)
-  if folder ~= 'INBOX' and folder ~= '' then
-    return {}
-  end
-  return read_json('json/envelope-thread-inbox.json') or {}
+  return require('himalaya.domain.v3').thread_edges(M.envelopes(folder, 1000, 1))
 end
 
 --- Return a mock email body.

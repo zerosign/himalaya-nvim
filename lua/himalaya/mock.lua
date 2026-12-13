@@ -8,14 +8,6 @@ local noop_handle = {
   wait = function() end,
 }
 
---- Extract a --folder value from a command string.
---- Handles both quoted (%q) values like "All Mail" and unquoted like INBOX.
---- @param cmd string
---- @return string
-local function parse_folder(cmd)
-  return cmd:match('--folder%s+"([^"]*)"') or cmd:match('--folder%s+(%S+)') or 'INBOX'
-end
-
 --- Build the full subcmd string from opts (same logic as request._build_cmd).
 --- Table arguments (e.g. from account.flag()) are joined with spaces.
 --- @param opts table
@@ -48,7 +40,8 @@ local function deliver(opts, result)
       return
     end
     if opts.on_data then
-      opts.on_data(result)
+      local rows, meta = require('himalaya.domain.v3').unwrap(result)
+      opts.on_data(rows, meta)
     end
     vim.cmd('redraw')
   end)
@@ -60,9 +53,9 @@ function M.enabled()
   return config.get().mock == true
 end
 
---- Check whether a single envelope matches a query string.
---- Supports: subject, body (→subject), from, to, flag, not flag.
---- Multiple terms are ANDed together. Unknown terms are ignored.
+--- Check whether a single v3 envelope matches a v3 query (pimdir SEARCH 8
+--- subset: field:value terms with subject/from/to/body, is:<flag>, tag:<kw>,
+--- `or`, `not`, quoted phrases, bare words; date: terms pass everything).
 --- @param env table
 --- @param query string
 --- @return boolean
@@ -71,92 +64,107 @@ local function envelope_matches(env, query)
     return true
   end
   local q = query:lower()
-  -- Strip "order by ..." suffix
-  q = q:gsub('%s*order%s+by%s+.*$', '')
-  if q == '' then
+
+  local subj = (env.subject or ''):lower()
+  local fa = env.from and env.from[1] or {}
+  local from_name = ((fa.name or '')):lower()
+  local from_addr = ((fa.email or fa.addr or '')):lower()
+
+  local function flag_has(iana)
+    return require('himalaya.domain.v3').has_flag(env, iana)
+  end
+  local function tag_has(kw)
+    for _, f in ipairs(env.flags or {}) do
+      if type(f) == 'table' and (f.iana == nil or f.iana == vim.NIL) then
+        local raw = (f.raw or ''):lower()
+        if raw == kw or raw == '\\' .. kw then
+          return true
+        end
+      end
+    end
+    return false
+  end
+
+  local function term_match(term)
+    local field, value = term:match('^([%a]+):"?([^"]*)"?$')
+    if not field then
+      return subj:find(term, 1, true) or from_name:find(term, 1, true) or from_addr:find(term, 1, true)
+    elseif field == 'date' then
+      return true -- fixtures are small: date filtering is not simulated
+    elseif field == 'is' then
+      if value == 'unread' then
+        return not flag_has('seen')
+      elseif value == 'read' then
+        return flag_has('seen')
+      end
+      return flag_has(value)
+    elseif field == 'tag' then
+      return tag_has(value)
+    elseif field == 'has' then
+      return env.hasAttachment == true
+    elseif field == 'subject' or field == 'body' then
+      return subj:find(value, 1, true) ~= nil
+    elseif field == 'from' then
+      return from_name:find(value, 1, true) ~= nil or from_addr:find(value, 1, true) ~= nil
+    elseif field == 'to' then
+      local ta = env.to and env.to[1] or {}
+      return ((ta.email or ta.addr or '')):lower():find(value, 1, true) ~= nil
+    end
+    return true -- unknown fields never filter the fixture set
+  end
+
+  -- tokens: quoted phrases kept whole
+  local toks = {}
+  for tok in q:gmatch('"[^"]+"') do
+    toks[#toks + 1] = tok
+  end
+  local rest = q:gsub('"[^"]+"', ' ')
+  for tok in rest:gmatch('%S+') do
+    toks[#toks + 1] = tok
+  end
+  if #toks == 0 then
     return true
   end
 
-  local subj = (env.subject or ''):lower()
-  local from_name = ((env.from or {}).name or ''):lower()
-  local from_addr = ((env.from or {}).addr or ''):lower()
-
-  -- Parse simple terms: "subject X", "from X", "flag X", "not flag X"
-  -- Connected by "and" / "or" with parentheses stripped
-  q = q:gsub('[()]', '')
-
-  -- Split on " and " to get conjuncts
-  local conjuncts = {}
-  for part in (q .. ' and '):gmatch('(.-)%s+and%s+') do
-    if part ~= '' then
-      conjuncts[#conjuncts + 1] = part
+  -- disjuncts separated by 'or'; conjuncts by juxtaposition / 'and';
+  -- 'not' negates the following term
+  local disj_strings, cur = {}, {}
+  for _, tok in ipairs(toks) do
+    if tok == 'or' then
+      disj_strings[#disj_strings + 1] = cur
+      cur = {}
+    elseif tok ~= 'and' then
+      cur[#cur + 1] = tok
     end
   end
-  if #conjuncts == 0 then
-    conjuncts = { q }
-  end
+  disj_strings[#disj_strings + 1] = cur
 
-  for _, conj in ipairs(conjuncts) do
-    local matched = false
-    -- Split on " or " to get disjuncts
-    local disjuncts = {}
-    for part in (conj .. ' or '):gmatch('(.-)%s+or%s+') do
-      if part ~= '' then
-        disjuncts[#disjuncts + 1] = part
-      end
-    end
-    if #disjuncts == 0 then
-      disjuncts = { conj }
-    end
-
-    for _, term in ipairs(disjuncts) do
-      term = vim.trim(term)
-      local field, value = term:match('^(%S+)%s+(.+)$')
-      if field == 'subject' or field == 'body' then
-        if subj:find(value, 1, true) then
-          matched = true
+  for _, conj in ipairs(disj_strings) do
+    local i, ok = 1, true
+    while i <= #conj do
+      local tok = conj[i]:gsub('^[%(]+', ''):gsub('[%)]+$', '')
+      if tok == '' then
+        i = i + 1
+      elseif tok == 'not' then
+        if i < #conj then
+          ok = ok and not term_match(conj[i + 1])
+          i = i + 2
+        else
+          i = i + 1
         end
-      elseif field == 'from' then
-        if from_name:find(value, 1, true) or from_addr:find(value, 1, true) then
-          matched = true
-        end
-      elseif field == 'to' then
-        -- Mock envelopes don't have a to field; match against from as fallback
-        if from_name:find(value, 1, true) or from_addr:find(value, 1, true) then
-          matched = true
-        end
-      elseif field == 'not' then
-        local flag_name = value:match('^flag%s+(%S+)')
-        if flag_name then
-          local has = false
-          for _, f in ipairs(env.flags or {}) do
-            if f:lower() == flag_name then
-              has = true
-            end
-          end
-          if not has then
-            matched = true
-          end
-        end
-      elseif field == 'flag' then
-        for _, f in ipairs(env.flags or {}) do
-          if f:lower() == value then
-            matched = true
-          end
-        end
+      elseif tok:sub(1, 1) == '-' and #tok > 1 then
+        ok = ok and not term_match(tok:sub(2))
+        i = i + 1
       else
-        -- Bare word: match against subject
-        if subj:find(term, 1, true) then
-          matched = true
-        end
+        ok = ok and term_match(tok)
+        i = i + 1
       end
     end
-
-    if not matched then
-      return false
+    if ok then
+      return true
     end
   end
-  return true
+  return false
 end
 
 --- Mock replacement for request.json().
@@ -166,32 +174,20 @@ function M.json(opts)
   local cmd = subcmd(opts)
 
   local result
-  if cmd:match('^folder list') then
+  if cmd:match('^mailbox list') or cmd:match('^folder list') then
     result = data.folders()
-  elseif cmd:match('^envelope thread') then
-    local folder = parse_folder(cmd)
-    result = data.thread_edges(folder)
-  elseif cmd:match('^envelope list') then
-    local folder = parse_folder(cmd)
-    local page_size = tonumber(cmd:match('--page%-size%s+(%d+)')) or 25
-    local page = tonumber(cmd:match('--page%s+(%d+)')) or 1
-    -- Extract query: everything after "--page N "
-    local query = cmd:match('--page%s+%d+%s+(.+)$') or ''
-    local filter = nil
-    if query ~= '' then
-      filter = function(env)
-        return envelope_matches(env, query)
-      end
-    end
+  elseif cmd:match('^envelope') then
+    local args = opts.args or {}
+    local folder = args[2] or 'INBOX'
+    local page_size = tonumber(args[3]) or 25
+    local page = tonumber(args[4]) or 1
+    local qry = args[5] or ''
+    local filter = qry ~= '' and function(env)
+      return envelope_matches(env, qry)
+    end or nil
     result = data.envelopes(folder, page_size, page, filter)
-    -- Respect "order by <field> asc" — default is desc (newest first)
-    if query:match('order%s+by%s+%S+%s+asc') then
-      local reversed = {}
-      for i = #result, 1, -1 do
-        reversed[#reversed + 1] = result[i]
-      end
-      result = reversed
-    end
+  elseif cmd:match('^account list') then
+    result = data.accounts()
   else
     result = {}
   end
@@ -210,17 +206,17 @@ function M.plain(opts)
   if cmd:match('^message read') then
     local id = cmd:match('(%d+)%s*$')
     result = data.message_body(id)
-  elseif cmd:match('^template forward') then
+  elseif cmd:match('^message forward') then
     local id = cmd:match('(%d+)%s*$')
     result = data.forward_template(id)
-  elseif cmd:match('^template reply') then
+  elseif cmd:match('^message reply') then
     local id = cmd:match('(%d+)%s*$')
     result = data.reply_template(id)
-  elseif cmd:match('^template write') then
+  elseif cmd:match('^message compose') then
     result = data.write_template()
-  elseif cmd:match('^template send') then
+  elseif cmd:match('^message send') then
     result = ''
-  elseif cmd:match('^template save') then
+  elseif cmd:match('^message add') then
     result = ''
   elseif cmd:match('^flag') then
     result = ''

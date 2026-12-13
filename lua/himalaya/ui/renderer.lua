@@ -1,4 +1,5 @@
 local config = require('himalaya.config')
+local v3 = require('himalaya.domain.v3')
 local perf = require('himalaya.perf')
 
 local M = {}
@@ -12,26 +13,17 @@ M.FLAG_ORDER = FLAG_ORDER
 --- @return string
 function M.format_flags(envelope, cfg)
   local cfg_flags = (cfg or config.get()).flags
-  local raw = envelope.flags or {}
-  local seen, answered, flagged = false, false, false
+  local seen, answered, flagged
 
-  for _, f in ipairs(raw) do
-    if f == 'Seen' then
-      seen = true
-    end
-    if f == 'Answered' then
-      answered = true
-    end
-    if f == 'Flagged' then
-      flagged = true
-    end
-  end
+  seen = v3.has_flag(envelope, 'seen')
+  answered = v3.has_flag(envelope, 'answered')
+  flagged = v3.has_flag(envelope, 'flagged')
 
   local active = {
     flagged = flagged,
     unseen = not seen,
     answered = answered,
-    attachment = envelope.has_attachment and true or false,
+    attachment = envelope.hasAttachment == true,
   }
 
   local parts = {}
@@ -55,26 +47,17 @@ end
 --- @return string
 function M.format_flags_compact(envelope, cfg)
   local cfg_flags = (cfg or config.get()).flags
-  local raw = envelope.flags or {}
-  local seen, answered, flagged = false, false, false
+  local seen, answered, flagged
 
-  for _, f in ipairs(raw) do
-    if f == 'Seen' then
-      seen = true
-    end
-    if f == 'Answered' then
-      answered = true
-    end
-    if f == 'Flagged' then
-      flagged = true
-    end
-  end
+  seen = v3.has_flag(envelope, 'seen')
+  answered = v3.has_flag(envelope, 'answered')
+  flagged = v3.has_flag(envelope, 'flagged')
 
   local active = {
     flagged = flagged,
     unseen = not seen,
     answered = answered,
-    attachment = envelope.has_attachment and true or false,
+    attachment = envelope.hasAttachment == true,
   }
 
   local parts = {}
@@ -91,16 +74,8 @@ end
 --- @param from table|nil
 --- @return string
 function M.format_from(from)
-  if not from then
-    return ''
-  end
-  if from.name and from.name ~= vim.NIL and from.name ~= '' then
-    return from.name
-  end
-  if from.addr and from.addr ~= vim.NIL and from.addr ~= '' then
-    return from.addr
-  end
-  return ''
+  local a = v3.addr_first(from)
+  return a.name ~= '' and a.name or a.email
 end
 
 --- Extract uppercase initials (max 2) from sender name, or first char of addr.
@@ -110,20 +85,21 @@ function M.format_from_initials(from)
   if not from then
     return ''
   end
-  local name = from.name
+  local a = v3.addr_first(from)
+  local name = a.name
   if name and name ~= vim.NIL and name ~= '' then
     local initials = ''
     for word in name:gmatch('%S+') do
-      local first = word:sub(1, 1)
-      if first:match('%a') then
-        initials = initials .. first:upper()
+      local ch = word:sub(1, 1)
+      if ch:match('%a') then
+        initials = initials .. ch:upper()
       end
     end
     if initials ~= '' then
       return initials:sub(1, 2)
     end
   end
-  local addr = from.addr
+  local addr = a.email
   if addr and addr ~= vim.NIL and addr ~= '' then
     return addr:sub(1, 1)
   end

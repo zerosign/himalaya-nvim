@@ -77,16 +77,16 @@ describe('himalaya.domain.email', function()
   end)
 
   describe('build_cli_query', function()
-    it('returns filter only when sort is empty', function()
-      assert.are.equal('subject:hello', email._build_cli_query('subject hello', ''))
+    it('passes the v3-native filter through unchanged', function()
+      assert.are.equal('from:x is:unread', email._build_cli_query('from:x is:unread', ''))
     end)
 
     it('drops sort: v3 has no server-side order-by', function()
       assert.are.equal('', email._build_cli_query('', 'date desc'))
     end)
 
-    it('translates filter, ignores sort', function()
-      assert.are.equal('subject:hello', email._build_cli_query('subject hello', 'date asc'))
+    it('ignores sort (client-side)', function()
+      assert.are.equal('subject:hello', email._build_cli_query('subject:hello', 'date asc'))
     end)
 
     it('returns empty when both are empty', function()
@@ -513,10 +513,9 @@ describe('himalaya.domain.email (extended)', function()
   describe('list_with sort integration', function()
     it('dispatches queries to envelope search with v3 grammar', function()
       track(make_listing_buf({ 1 }))
-      email.list_with('acct', 'INBOX', 1, 'subject hello', 'date desc')
+      email.list_with('acct', 'INBOX', 1, 'subject:hello', 'date desc')
       assert.is_not_nil(captured_json)
       assert.truthy(captured_json.cmd:find('envelope search'))
-      -- The last arg is the translated v3 query
       local args = captured_json.args
       local cli_qry = args[#args]
       assert.truthy(cli_qry:find('subject:hello'))
@@ -902,7 +901,7 @@ describe('himalaya.domain.email (extended)', function()
     it('uses current flags from envelope cache', function()
       local buf = track(make_listing_buf({ 42 }))
       vim.b[buf].himalaya_envelopes = {
-        { id = 42, flags = { 'Seen', 'Flagged' } },
+        { id = 42, flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } } },
       }
       local picker_items
       local orig_select = vim.ui.select
@@ -913,7 +912,7 @@ describe('himalaya.domain.email (extended)', function()
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.flag_remove()
       vim.ui.select = orig_select
-      assert.are.same({ 'Seen', 'Flagged' }, picker_items)
+      assert.are.same({ 'seen', 'flagged' }, picker_items)
       assert.is_not_nil(captured_plain)
       assert.truthy(captured_plain.cmd:find('flag remove'))
     end)
@@ -948,7 +947,7 @@ describe('himalaya.domain.email (extended)', function()
     it('on_data emits EmailFlagRemoved event', function()
       local buf = track(make_listing_buf({ 42 }))
       vim.b[buf].himalaya_envelopes = {
-        { id = 42, flags = { 'Seen', 'Flagged' } },
+        { id = 42, flags = { { iana = 'seen', raw = '\\Seen' }, { iana = 'flagged', raw = '\\Flagged' } } },
       }
       local orig_select = vim.ui.select
       vim.ui.select = function(items, _, cb)
@@ -964,7 +963,7 @@ describe('himalaya.domain.email (extended)', function()
           assert.are.equal('test-acct', e.data.account)
           assert.are.equal('INBOX', e.data.folder)
           assert.are.equal('42', e.data.ids)
-          assert.are.equal('Seen', e.data.flag)
+          assert.are.equal('seen', e.data.flag)
           found = true
         end
       end
@@ -1348,9 +1347,21 @@ describe('himalaya.domain.email (extended)', function()
     it('moves cursor to first unseen line', function()
       local buf = track(make_listing_buf({ 10, 20, 30 }))
       vim.b[buf].himalaya_envelopes = {
-        { id = 10, flags = { 'Seen' }, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
+        {
+          id = 10,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'A',
+          from = { name = 'X' },
+          date = '2024-01-01',
+        },
         { id = 20, flags = {}, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
-        { id = 30, flags = { 'Seen' }, subject = 'C', from = { name = 'Z' }, date = '2024-01-01' },
+        {
+          id = 30,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'C',
+          from = { name = 'Z' },
+          date = '2024-01-01',
+        },
       }
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.jump_to_next_unread()
@@ -1361,8 +1372,20 @@ describe('himalaya.domain.email (extended)', function()
       local buf = track(make_listing_buf({ 10, 20, 30 }))
       vim.b[buf].himalaya_envelopes = {
         { id = 10, flags = {}, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
-        { id = 20, flags = { 'Seen' }, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
-        { id = 30, flags = { 'Seen' }, subject = 'C', from = { name = 'Z' }, date = '2024-01-01' },
+        {
+          id = 20,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'B',
+          from = { name = 'Y' },
+          date = '2024-01-01',
+        },
+        {
+          id = 30,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'C',
+          from = { name = 'Z' },
+          date = '2024-01-01',
+        },
       }
       vim.api.nvim_win_set_cursor(0, { 2, 0 })
       email.jump_to_next_unread()
@@ -1372,8 +1395,20 @@ describe('himalaya.domain.email (extended)', function()
     it('notifies when all emails are seen', function()
       local buf = track(make_listing_buf({ 10, 20 }))
       vim.b[buf].himalaya_envelopes = {
-        { id = 10, flags = { 'Seen' }, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
-        { id = 20, flags = { 'Seen' }, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
+        {
+          id = 10,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'A',
+          from = { name = 'X' },
+          date = '2024-01-01',
+        },
+        {
+          id = 20,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'B',
+          from = { name = 'Y' },
+          date = '2024-01-01',
+        },
       }
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       local notified = false
@@ -1404,9 +1439,21 @@ describe('himalaya.domain.email (extended)', function()
     it('moves cursor to previous unseen line', function()
       local buf = track(make_listing_buf({ 10, 20, 30 }))
       vim.b[buf].himalaya_envelopes = {
-        { id = 10, flags = { 'Seen' }, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
+        {
+          id = 10,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'A',
+          from = { name = 'X' },
+          date = '2024-01-01',
+        },
         { id = 20, flags = {}, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
-        { id = 30, flags = { 'Seen' }, subject = 'C', from = { name = 'Z' }, date = '2024-01-01' },
+        {
+          id = 30,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'C',
+          from = { name = 'Z' },
+          date = '2024-01-01',
+        },
       }
       vim.api.nvim_win_set_cursor(0, { 3, 0 })
       email.jump_to_prev_unread()
@@ -1416,8 +1463,20 @@ describe('himalaya.domain.email (extended)', function()
     it('wraps from beginning to end', function()
       local buf = track(make_listing_buf({ 10, 20, 30 }))
       vim.b[buf].himalaya_envelopes = {
-        { id = 10, flags = { 'Seen' }, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
-        { id = 20, flags = { 'Seen' }, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
+        {
+          id = 10,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'A',
+          from = { name = 'X' },
+          date = '2024-01-01',
+        },
+        {
+          id = 20,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'B',
+          from = { name = 'Y' },
+          date = '2024-01-01',
+        },
         { id = 30, flags = {}, subject = 'C', from = { name = 'Z' }, date = '2024-01-01' },
       }
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
@@ -1442,7 +1501,13 @@ describe('himalaya.domain.email (extended)', function()
       local buf = track(make_listing_buf({ 10, 20, 30 }))
       vim.b[buf].himalaya_envelopes = {
         { id = 10, flags = {}, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
-        { id = 20, flags = { 'Seen' }, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
+        {
+          id = 20,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'B',
+          from = { name = 'Y' },
+          date = '2024-01-01',
+        },
         { id = 30, flags = {}, subject = 'C', from = { name = 'Z' }, date = '2024-01-01' },
       }
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
@@ -1486,7 +1551,13 @@ describe('himalaya.domain.email (extended)', function()
       local buf = track(make_listing_buf({ 10, 20, 30 }))
       vim.b[buf].himalaya_envelopes = {
         { id = 10, flags = {}, subject = 'A', from = { name = 'X' }, date = '2024-01-01' },
-        { id = 20, flags = { 'Seen' }, subject = 'B', from = { name = 'Y' }, date = '2024-01-01' },
+        {
+          id = 20,
+          flags = { { iana = 'seen', raw = '\\Seen' } },
+          subject = 'B',
+          from = { name = 'Y' },
+          date = '2024-01-01',
+        },
         { id = 30, flags = {}, subject = 'C', from = { name = 'Z' }, date = '2024-01-01' },
       }
       vim.api.nvim_win_set_cursor(0, { 3, 0 })

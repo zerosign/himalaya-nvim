@@ -17,61 +17,61 @@ local WHEN_PRESETS = {
   {
     label = 'today',
     resolve = function()
-      return 'date ' .. today_str(0)
+      return 'date:' .. today_str(0)
     end,
   },
   {
     label = 'yesterday',
     resolve = function()
-      return 'date ' .. today_str(-1)
+      return 'date:' .. today_str(-1)
     end,
   },
   {
     label = 'past 3 days',
     resolve = function()
-      return 'after ' .. today_str(-3)
+      return 'date:3d..'
     end,
   },
   {
     label = 'past week',
     resolve = function()
-      return 'after ' .. today_str(-7)
+      return 'date:7d..'
     end,
   },
   {
     label = 'past 2 weeks',
     resolve = function()
-      return 'after ' .. today_str(-14)
+      return 'date:2w..'
     end,
   },
   {
     label = 'past month',
     resolve = function()
-      return 'after ' .. today_str(-30)
+      return 'date:1mo..'
     end,
   },
   {
     label = 'past 3 months',
     resolve = function()
-      return 'after ' .. today_str(-90)
+      return 'date:3mo..'
     end,
   },
   {
     label = 'this week',
     resolve = function()
-      return 'after ' .. week_start()
+      return 'date:' .. week_start() .. '..'
     end,
   },
   {
     label = 'this month',
     resolve = function()
-      return 'after ' .. os.date('%Y-%m') .. '-01'
+      return 'date:' .. os.date('%Y-%m') .. '-01..'
     end,
   },
   {
     label = 'this year',
     resolve = function()
-      return 'after ' .. os.date('%Y') .. '-01-01'
+      return 'date:' .. os.date('%Y') .. '-01-01..'
     end,
   },
 }
@@ -137,10 +137,14 @@ M._negate_label = negate_label
 --- @param val string
 --- @return string
 function M._format_condition(field, val)
-  if field.quote then
-    return field.keyword .. ' ' .. val:gsub(' ', '\\ ')
+  if field.keyword == 'flag' then
+    -- flag values are complete v3 terms (is:read, is:flagged, tag:work)
+    return val
   end
-  return field.keyword .. ' ' .. val
+  if val:find(' ') then
+    return field.keyword .. ':"' .. val .. '"'
+  end
+  return field.keyword .. ':' .. val
 end
 
 --- Build query segments from field values and negation state.
@@ -189,7 +193,8 @@ function M._build_query_segments(values, neg)
   end
   for _, seg in ipairs(and_segs) do
     if #segments > 0 then
-      segments[#segments + 1] = { text = ' and ' }
+      -- v3 has no `and` operator: terms juxtapose, space-separated
+      segments[#segments + 1] = { text = ' ' }
     end
     segments[#segments + 1] = seg
   end
@@ -302,7 +307,7 @@ function M.open(callback, prev_query, current_folder, account)
   vim.wo[win].cursorline = true
 
   -- Completion: build candidate lists for flag and when lines.
-  local flag_candidates = require('himalaya.domain.email.flags').complete_list()
+  local flag_candidates = require('himalaya.domain.email.flags').search_terms()
 
   local when_candidates = {}
   for _, p in ipairs(WHEN_PRESETS) do

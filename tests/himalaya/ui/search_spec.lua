@@ -47,12 +47,12 @@ describe('himalaya.ui.search', function()
   describe('format_condition', function()
     it('escapes spaces for quoted fields', function()
       local field = { keyword = 'subject', quote = true }
-      assert.are.equal('subject hello\\ world', search._format_condition(field, 'hello world'))
+      assert.are.equal('subject:"hello world"', search._format_condition(field, 'hello world'))
     end)
 
     it('does not escape for non-quoted fields', function()
       local field = { keyword = 'flag' }
-      assert.are.equal('flag Seen', search._format_condition(field, 'Seen'))
+      assert.are.equal('Seen', search._format_condition(field, 'Seen'))
     end)
   end)
 
@@ -66,7 +66,7 @@ describe('himalaya.ui.search', function()
       local vals = empty_values()
       vals[field_index('subject')] = 'hello'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('subject hello', q)
+      assert.are.equal('subject:hello', q)
     end)
 
     it('builds subject or body', function()
@@ -74,7 +74,7 @@ describe('himalaya.ui.search', function()
       vals[field_index('subject')] = 'hello'
       vals[field_index('body')] = 'world'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('subject hello or body world', q)
+      assert.are.equal('subject:hello or body:world', q)
     end)
 
     it('wraps or-group in parens when and-conditions exist', function()
@@ -83,7 +83,7 @@ describe('himalaya.ui.search', function()
       vals[field_index('body')] = 'world'
       vals[field_index('from')] = 'alice'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('(subject hello or body world) and from alice', q)
+      assert.are.equal('(subject:hello or body:world) from:alice', q)
     end)
 
     it('does not wrap single or-seg in parens', function()
@@ -91,7 +91,7 @@ describe('himalaya.ui.search', function()
       vals[field_index('subject')] = 'hello'
       vals[field_index('from')] = 'alice'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('subject hello and from alice', q)
+      assert.are.equal('subject:hello from:alice', q)
     end)
 
     it('negates fields with not prefix', function()
@@ -99,37 +99,37 @@ describe('himalaya.ui.search', function()
       vals[field_index('from')] = 'bob'
       local neg = { [field_index('from') - 1] = true }
       local q = segments_to_string(search._build_query_segments(vals, neg))
-      assert.are.equal('not from bob', q)
+      assert.are.equal('not from:bob', q)
     end)
 
     it('places when-preset in and-group', function()
       local vals = empty_values()
-      vals[field_index('when')] = 'after 2024-01-01'
+      vals[field_index('when')] = 'date:2024-01-01'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('after 2024-01-01', q)
+      assert.are.equal('date:2024-01-01', q)
     end)
 
     it('combines subject + from + when', function()
       local vals = empty_values()
       vals[field_index('subject')] = 'test'
       vals[field_index('from')] = 'alice'
-      vals[field_index('when')] = 'after 2024-01-01'
+      vals[field_index('when')] = 'date:2024-01-01'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('subject test and from alice and after 2024-01-01', q)
+      assert.are.equal('subject:test from:alice date:2024-01-01', q)
     end)
 
     it('handles flag field', function()
       local vals = empty_values()
       vals[field_index('flag')] = 'Seen'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('flag Seen', q)
+      assert.are.equal('Seen', q)
     end)
 
     it('escapes spaces in subject', function()
       local vals = empty_values()
       vals[field_index('subject')] = 'hello world'
       local q = segments_to_string(search._build_query_segments(vals, {}))
-      assert.are.equal('subject hello\\ world', q)
+      assert.are.equal('subject:"hello world"', q)
     end)
   end)
 
@@ -145,6 +145,9 @@ describe('himalaya.ui.search', function()
       package.loaded['himalaya.domain.email.flags'] = {
         complete_list = function()
           return { 'Seen', 'Flagged', 'Answered', 'Draft' }
+        end,
+        search_terms = function()
+          return { 'is:unread', 'is:read', 'is:flagged' }
         end,
       }
       package.loaded['himalaya.state.account'] = {
@@ -260,16 +263,16 @@ describe('himalaya.ui.search', function()
         vim.api.nvim_win_set_cursor(0, { FLAG + 1, 0 })
         assert.are.equal(0, _G._himalaya_search_completefunc(1, ''))
         local matches = _G._himalaya_search_completefunc(0, '')
-        assert.are.equal(4, #matches)
+        assert.are.equal(3, #matches)
       end)
 
       it('filters flags by prefix', function()
         open_popup()
         vim.cmd('stopinsert')
         vim.api.nvim_win_set_cursor(0, { FLAG + 1, 0 })
-        local matches = _G._himalaya_search_completefunc(0, 'Se')
+        local matches = _G._himalaya_search_completefunc(0, 'is:r')
         assert.are.equal(1, #matches)
-        assert.are.equal('Seen', matches[1])
+        assert.are.equal('is:read', matches[1])
       end)
 
       it('completes when-presets on when line', function()
@@ -339,14 +342,14 @@ describe('himalaya.ui.search', function()
         open_popup()
         set_field(SUBJECT, 'hello')
         flush()
-        assert.are.equal('subject hello or body hello', get_line(QUERY))
+        assert.are.equal('subject:hello or body:hello', get_line(QUERY))
       end)
 
       it('builds query from from-field', function()
         open_popup()
         set_field(FROM, 'alice')
         flush()
-        assert.are.equal('from alice', get_line(QUERY))
+        assert.are.equal('from:alice', get_line(QUERY))
       end)
 
       it('combines subject + from in query', function()
@@ -355,7 +358,7 @@ describe('himalaya.ui.search', function()
         flush()
         set_field(FROM, 'alice')
         flush()
-        assert.are.equal('(subject test or body test) and from alice', get_line(QUERY))
+        assert.are.equal('(subject:test or body:test) from:alice', get_line(QUERY))
       end)
 
       it('unlinks body after independent body edit', function()
@@ -389,7 +392,7 @@ describe('himalaya.ui.search', function()
         open_popup()
         set_field(SUBJECT, 'test')
         flush()
-        assert.are.equal('subject test or body test', get_line(QUERY))
+        assert.are.equal('subject:test or body:test', get_line(QUERY))
         -- Manually edit query
         set_field(QUERY, 'custom')
         flush()
@@ -407,7 +410,7 @@ describe('himalaya.ui.search', function()
         -- Clear query → re-subscribes and recomposes
         set_field(QUERY, '')
         flush()
-        assert.are.equal('subject test or body test', get_line(QUERY))
+        assert.are.equal('subject:test or body:test', get_line(QUERY))
       end)
 
       it('undoes line additions to preserve structure', function()
@@ -434,7 +437,7 @@ describe('himalaya.ui.search', function()
         vim.cmd('stopinsert')
         feedkeys('<CR>')
         assert.is_not_nil(callback_result)
-        assert.are.equal('subject hello or body hello', callback_result.query)
+        assert.are.equal('subject:hello or body:hello', callback_result.query)
         assert.are.equal('Sent', callback_result.folder)
       end)
 
@@ -500,12 +503,12 @@ describe('himalaya.ui.search', function()
         open_popup()
         set_field(FROM, 'bob')
         flush()
-        assert.are.equal('from bob', get_line(QUERY))
+        assert.are.equal('from:bob', get_line(QUERY))
         -- Toggle negation on the from line
         vim.cmd('stopinsert')
         vim.api.nvim_win_set_cursor(0, { FROM + 1, 0 })
         feedkeys('<C-x>')
-        assert.are.equal('not from bob', get_line(QUERY))
+        assert.are.equal('not from:bob', get_line(QUERY))
       end)
 
       it('C-x is no-op on query line', function()
@@ -527,9 +530,9 @@ describe('himalaya.ui.search', function()
         vim.cmd('stopinsert')
         vim.api.nvim_win_set_cursor(0, { FROM + 1, 0 })
         feedkeys('<C-x>')
-        assert.are.equal('not from bob', get_line(QUERY))
+        assert.are.equal('not from:bob', get_line(QUERY))
         feedkeys('<C-x>')
-        assert.are.equal('from bob', get_line(QUERY))
+        assert.are.equal('from:bob', get_line(QUERY))
       end)
     end)
 

@@ -15,9 +15,9 @@ describe('himalaya.domain.email resize_listing', function()
     for i = 0, count - 1 do
       table.insert(envs, {
         id = tostring(start_id + i),
-        flags = { 'Seen' },
+        flags = { { iana = 'seen', raw = '\\Seen' } },
         subject = 'Subject ' .. (start_id + i),
-        from = { name = 'Sender', addr = 'sender@test.com' },
+        from = { { name = 'Sender', email = 'sender@test.com' } },
         date = '2024-01-01 00:00:00',
       })
     end
