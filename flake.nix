@@ -281,8 +281,6 @@
                 himalaya-nvim = self'.packages.default;
               }
             );
-            diag-hooks = pkgs.testers.runNixOSTest (import ./tests/nixos/diag-hooks.nix { inherit pkgs; });
-            focus-test = pkgs.testers.runNixOSTest (import ./tests/nixos/focus-test.nix { inherit pkgs; });
           };
         };
     };

@@ -44,10 +44,9 @@ coverage:
 [private]
 _coverage-check: coverage
     @awk '/^lua\/himalaya\/.*\.lua\s/ { \
-        if ($1 ~ /domain\/email\/(image|chrome|cdp|websocket)\.lua$/) next; \
         split($0, a); pct = a[length(a)]; gsub(/%/, "", pct); \
         if (pct + 0 < {{ min_coverage }}) { printf "FAIL: %s at %s%% (min {{ min_coverage }}%%)\n", a[1], pct; fail=1 } \
-    } END { if (fail) exit 1; print "Each non-exempt file >= {{ min_coverage }}% coverage" }' luacov.report.out
+    } END { if (fail) exit 1; print "Every file >= {{ min_coverage }}% coverage" }' luacov.report.out
 
 # Run linter
 lint:
