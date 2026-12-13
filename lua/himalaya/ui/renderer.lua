@@ -245,6 +245,25 @@ function M.compute_layout(items, total_width, get_env_fn, cfg)
   local subject_w = math.floor(remaining * 0.6)
   local from_w = remaining - subject_w
 
+  -- Wide windows: size columns to content, don't stretch them. The sender
+  -- column takes what senders actually need (12..26 cols), subject caps at
+  -- 45% of the window, and the surplus becomes plain trailing space after
+  -- DATE — so the table ends where its content ends, like a mail client,
+  -- instead of pipes marooned at the screen edge.
+  if total_width >= 120 then
+    local max_from_len = 0
+    for _, item in ipairs(items) do
+      local label = M.format_from(get_env_fn(item).from)
+      local len = vim.fn.strdisplaywidth(label)
+      if len > max_from_len then
+        max_from_len = len
+      end
+    end
+    from_w = math.min(26, math.max(12, max_from_len + 1))
+    local subj_cap = math.max(40, math.floor(total_width * 0.45))
+    subject_w = math.min(subj_cap, math.max(10, remaining - from_w))
+  end
+
   local narrow = false
   local NARROW_FROM_W = 2
   local NARROW_THRESHOLD = 12
@@ -299,15 +318,6 @@ function M.compute_layout(items, total_width, get_env_fn, cfg)
   local col_sep = gutters and (' ' .. BOX_V .. ' ') or BOX_V
   local leading = gutters and ' ' or ''
 
-  -- Wide-window balance: cap the subject stretch and hand the surplus to
-  -- the sender column, instead of a desert between subject and FROM/DATE.
-  if total_width >= 120 then
-    local cap = math.floor(total_width * 0.55)
-    if subject_w > cap then
-      from_w = from_w + (subject_w - cap)
-      subject_w = cap
-    end
-  end
   local sep_width = gutters and 3 or 1
 
   if flags_compacted then
