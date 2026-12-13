@@ -10,7 +10,12 @@ function M.setup(bufnr)
   vim.bo[bufnr].buftype = 'nofile'
   vim.api.nvim_buf_call(bufnr, function()
     vim.wo.cursorline = true
-    vim.wo.wrap = true
+    vim.wo.wrap = false
+    vim.wo.number = false
+    vim.wo.relativenumber = false
+    vim.wo.signcolumn = 'no'
+    vim.wo.foldcolumn = '0'
+    vim.wo.statuscolumn = ''
     vim.wo.scrolloff = 0
   end)
   vim.bo[bufnr].modifiable = false

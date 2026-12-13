@@ -98,6 +98,14 @@ function M.apply_header(bufnr, header)
   if not winid then
     return
   end
+  -- Self-heal the deterministic grid on every render: even if global or
+  -- user-local options (number, wrap) changed after setup().
+  vim.wo[winid].wrap = false
+  vim.wo[winid].number = false
+  vim.wo[winid].relativenumber = false
+  vim.wo[winid].signcolumn = 'no'
+  vim.wo[winid].foldcolumn = '0'
+  vim.wo[winid].statuscolumn = ''
   local pad = string.rep(' ', M.gutter_width(winid, bufnr))
   local escaped = header:gsub('%%', '%%%%')
   vim.wo[winid].winbar = '%#HimalayaHead#' .. pad .. escaped
@@ -208,7 +216,14 @@ function M.setup(bufnr)
   vim.bo[bufnr].buftype = 'nofile'
   vim.api.nvim_buf_call(bufnr, function()
     vim.wo.cursorline = true
-    vim.wo.wrap = true
+    -- Column tables must never soft-wrap (date tails), and must own a
+    -- deterministic text grid: no number/sign/fold/status gutters.
+    vim.wo.wrap = false
+    vim.wo.number = false
+    vim.wo.relativenumber = false
+    vim.wo.signcolumn = 'no'
+    vim.wo.foldcolumn = '0'
+    vim.wo.statuscolumn = ''
     vim.wo.scrolloff = 0
   end)
   vim.bo[bufnr].modifiable = false

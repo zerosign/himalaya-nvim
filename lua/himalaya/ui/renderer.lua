@@ -298,6 +298,16 @@ function M.compute_layout(items, total_width, get_env_fn, cfg)
 
   local col_sep = gutters and (' ' .. BOX_V .. ' ') or BOX_V
   local leading = gutters and ' ' or ''
+
+  -- Wide-window balance: cap the subject stretch and hand the surplus to
+  -- the sender column, instead of a desert between subject and FROM/DATE.
+  if total_width >= 120 then
+    local cap = math.floor(total_width * 0.55)
+    if subject_w > cap then
+      from_w = from_w + (subject_w - cap)
+      subject_w = cap
+    end
+  end
   local sep_width = gutters and 3 or 1
 
   if flags_compacted then
