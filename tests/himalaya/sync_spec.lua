@@ -678,7 +678,7 @@ describe('himalaya.sync thread-listing path', function()
     make_thread_buf({ 1, 2 })
     sync.poll()
     assert.is_not_nil(captured.opts)
-    assert.truthy(captured.opts.cmd:find('envelope thread'))
+    assert.truthy(captured.opts.cmd:find('envelope list'))
   end)
 
   it('thread on_error clears sync_job', function()

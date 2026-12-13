@@ -6,7 +6,12 @@ local M = {}
 
 function M._build_cmd(cmd_fmt, args, output_mode)
   local cfg = config.get()
-  local parts = { cfg.executable, '--output', output_mode }
+  -- v3 spells JSON as the global --json flag; plain is the default output
+  -- and takes no flag at all (v1's `--output <mode>` was removed).
+  local parts = { cfg.executable }
+  if output_mode == 'json' then
+    table.insert(parts, '--json')
+  end
 
   if cfg.config_path then
     table.insert(parts, '--config')
@@ -85,7 +90,9 @@ local function on_exit(cmd, opts, parse_fn)
       log.debug('[himalaya] stdout (%d chars): %s', #stdout, stdout:sub(1, 200))
     end
 
-    if code ~= 0 then
+    -- v3 exits 3 on partial success: the command ran, per-item problems
+    -- ride inside the payload's `errors` array. Deliver it as data.
+    if code ~= 0 and code ~= 3 then
       if not opts.silent then
         local msg = string.format('%s [FAIL] (exit code %d)', opts.msg, code)
         if stderr ~= '' then
@@ -125,6 +132,15 @@ local function on_exit(cmd, opts, parse_fn)
       end
       return
     end
+
+    -- Surface v3's per-item failures (the array, not the exit code, is the
+    -- canonical signal) so partial results never masquerade as clean ones.
+    if type(data) == 'table' and data.errors and #data.errors > 0 and not opts.silent then
+      local first = data.errors[1]
+      local detail = type(first) == 'table' and (first.error or first.code or '') or tostring(first)
+      log.warn(string.format('%s: %d item(s) failed (first: %s)', opts.msg or 'himalaya', #data.errors, detail))
+    end
+
     opts.on_data(data)
     vim.cmd('redraw')
   end
@@ -152,7 +168,7 @@ function M.json(opts)
         end
         return nil
       end
-      return data
+      return require('himalaya.domain.compat').output(data)
     end),
   })
 end

@@ -313,9 +313,12 @@ function M.list(account, opts)
   end
 
   local cli_qry = require('himalaya.domain.email')._build_cli_query(thread_query, sort)
+  -- v3 removed `envelope thread`: fetch a large flat page (list newest-first)
+  -- and synthesize the edges locally from messageId/inReplyTo.
+  local compat = require('himalaya.domain.compat')
   list_job = request.json({
-    cmd = 'envelope thread --folder %q %s %s',
-    args = { folder, account_flag(acct), cli_qry },
+    cmd = compat.list_cmd(cli_qry),
+    args = compat.list_args(account_flag(acct), folder, 500, 1, cli_qry),
     msg = string.format('Fetching %s threads', folder),
     is_stale = function()
       return my_gen ~= list_generation
@@ -328,7 +331,7 @@ function M.list(account, opts)
     end,
     on_data = function(data)
       list_job = nil
-      build_and_render(data, acct, folder, sort, cli_qry, listing_win, my_gen, opts)
+      build_and_render(compat.as_edges(data), acct, folder, sort, cli_qry, listing_win, my_gen, opts)
     end,
   })
 end

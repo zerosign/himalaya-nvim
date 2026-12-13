@@ -14,7 +14,7 @@ end
 
 local function build_cmd()
   local cfg = config.get()
-  local cmd = { cfg.executable, '--output', 'json', 'account', 'list' }
+  local cmd = { cfg.executable, '--json', 'account', 'list' }
   if cfg.config_path then
     table.insert(cmd, 2, '--config')
     table.insert(cmd, 3, cfg.config_path)
@@ -29,6 +29,10 @@ local function parse_result(stdout, code)
   local ok, entries = pcall(vim.json.decode, stdout)
   if not ok or type(entries) ~= 'table' then
     return nil
+  end
+  -- v3 wraps rows: {accounts = [...]}
+  if type(entries.accounts) == 'table' then
+    entries = entries.accounts
   end
   local names = {}
   local default_name = nil

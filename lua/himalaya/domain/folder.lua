@@ -58,7 +58,7 @@ function M.open_picker(callback)
   end
 
   request.json({
-    cmd = 'folder list %s',
+    cmd = 'mailbox list %s',
     args = { account_flag(account) },
     msg = 'Listing folders',
     on_data = function(data)

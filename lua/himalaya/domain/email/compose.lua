@@ -96,7 +96,7 @@ function M.write(template)
     open_write_buffer('edit', template, account, folder, nil, 'write')
   else
     request.plain({
-      cmd = 'template write %s',
+      cmd = 'message compose %s',
       args = { account_flag(account) },
       msg = 'Fetching new template',
       on_data = function(data)
@@ -112,7 +112,7 @@ function M.reply()
   local account, folder = context.resolve()
   local id = context_email_id()
   request.plain({
-    cmd = 'template reply %s --folder %q %s',
+    cmd = 'message reply %s -m %q %s',
     args = { account_flag(account), folder, id },
     msg = 'Fetching reply template',
     on_data = function(data)
@@ -127,7 +127,7 @@ function M.reply_all()
   local account, folder = context.resolve()
   local id = context_email_id()
   request.plain({
-    cmd = 'template reply %s --folder %q --all %s',
+    cmd = 'message reply %s -m %q -A %s',
     args = { account_flag(account), folder, id },
     msg = 'Fetching reply all template',
     on_data = function(data)
@@ -142,7 +142,7 @@ function M.forward()
   local account, folder = context.resolve()
   local id = context_email_id()
   request.plain({
-    cmd = 'template forward %s --folder %q %s',
+    cmd = 'message forward %s -m %q %s',
     args = { account_flag(account), folder, id },
     msg = 'Fetching forward template',
     on_data = function(data)
@@ -177,7 +177,7 @@ function M.send(bufnr)
   local reply_id = vim.b[bufnr].himalaya_reply_id
 
   request.plain({
-    cmd = 'template send %s',
+    cmd = 'message send %s',
     args = { account_flag(account) },
     stdin = content,
     msg = 'Sending email',
@@ -196,7 +196,7 @@ function M.send(bufnr)
       -- Add "answered" flag only for replies
       if reply_id and reply_id ~= '' then
         request.plain({
-          cmd = 'flag add %s --folder %q answered %s',
+          cmd = 'flag add %s -m %q -f answered %s',
           args = { account_flag(account), folder, reply_id },
           msg = 'Adding answered flag',
         })
@@ -234,7 +234,7 @@ function M.process_draft(bufnr)
         -- special-use attributes or user-configured folder.aliases in the
         -- himalaya TOML config.  No need to make this configurable in the plugin.
         request.plain({
-          cmd = 'template save %s --folder drafts',
+          cmd = 'message add %s -m drafts',
           args = { account_flag(account) },
           stdin = content,
           msg = 'Saving draft',

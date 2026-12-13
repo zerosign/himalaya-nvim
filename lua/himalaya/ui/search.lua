@@ -315,7 +315,7 @@ function M.open(callback, prev_query, current_folder, account)
   -- Fetch folder names asynchronously for completion.
   local account_state = require('himalaya.state.account')
   require('himalaya.request').json({
-    cmd = 'folder list %s',
+    cmd = 'mailbox list %s',
     args = {
       account_state.flag(account or ''),
     },

@@ -83,14 +83,8 @@ local function run_probe(acct_flag, folder, page_size, probe_page, qry, bufnr, u
   local my_gen = generation
   saved_args = { acct_flag, folder, page_size, probe_page, qry, bufnr, upper_bound }
   job = request.json({
-    cmd = 'envelope list --folder %q %s --page-size %d --page %d %s',
-    args = {
-      folder,
-      acct_flag,
-      page_size,
-      probe_page,
-      qry,
-    },
+    cmd = require('himalaya.domain.compat').list_cmd(qry),
+    args = require('himalaya.domain.compat').list_args(acct_flag, folder, page_size, probe_page, qry),
     msg = string.format('Probing page %d', probe_page),
     silent = true,
     on_error = function()
@@ -128,7 +122,13 @@ local function run_probe(acct_flag, folder, page_size, probe_page, qry, bufnr, u
         return
       end
       local cache_key = acct_flag .. '\0' .. folder .. '\0' .. qry
-      if #data < page_size then
+      -- v3 reports the mailbox total with the listing itself (always for
+      -- searches): trust it and skip the page-probing walk entirely.
+      if data.total then
+        totals[cache_key] = data.total
+        job = nil
+        saved_args = nil
+      elseif #data < page_size then
         totals[cache_key] = (probe_page - 1) * page_size + #data
         job = nil
         saved_args = nil

@@ -9,6 +9,7 @@ local flags_util = require('himalaya.domain.email.flags')
 local perf = require('himalaya.perf')
 local job = require('himalaya.job')
 local win = require('himalaya.ui.win')
+local compat = require('himalaya.domain.compat')
 
 local M = {}
 
@@ -148,15 +149,12 @@ end
 --- @param filter string  filter portion (may be empty)
 --- @param sort string  sort clause without 'order by' prefix (may be empty)
 --- @return string
-local function build_cli_query(filter, sort)
-  local parts = {}
-  if filter ~= '' then
-    parts[#parts + 1] = filter
-  end
-  if sort ~= '' then
-    parts[#parts + 1] = 'order by ' .. sort
-  end
-  return table.concat(parts, ' ')
+local function build_cli_query(filter, _sort)
+  -- v3 has no `order by` clause and no query positional on `envelope list`:
+  -- the query is translated to the v3 grammar and dispatched to
+  -- `envelope search` by compat.list_cmd, while sort runs client-side
+  -- (compat.sort_envs). `sort` stays in the signature for callers/caches.
+  return compat.query(filter)
 end
 
 --- Restore cursor position after a listing re-render.
@@ -250,6 +248,9 @@ local function on_list_with(account, folder, page, pg_size, qry, sort, data, fet
   probe.reset_if_changed(acct_flag_str, folder, cli_qry)
 
   local cache_key = acct_flag_str .. '\0' .. folder .. '\0' .. cli_qry
+  if data.total then
+    probe.set_total(cache_key, data.total)
+  end
   probe.set_total_from_data(cache_key, page, pg_size, #data)
   local total_str = probe.total_pages_str(cache_key, pg_size)
 
@@ -445,8 +446,8 @@ function M.list_with(account, folder, page, qry, sort)
   -- Normal fetch: doubled page size for cache priming.
   local function do_fetch(cli_page, batch_offset)
     fetch_job = request.json({
-      cmd = 'envelope list --folder %q %s --page-size %d --page %d %s',
-      args = { folder, acct_flag, fetch_ps, cli_page, cli_qry },
+      cmd = compat.list_cmd(cli_qry),
+      args = compat.list_args(acct_flag, folder, fetch_ps, cli_page, cli_qry),
       msg = string.format('Fetching %s envelopes', folder),
       is_stale = function()
         return my_gen ~= fetch_generation
@@ -458,7 +459,7 @@ function M.list_with(account, folder, page, qry, sort)
           return
         end
         vim.api.nvim_win_call(listing_win, function()
-          on_list_with(account, folder, page, ps, qry, sort, data, batch_offset)
+          on_list_with(account, folder, page, ps, qry, sort, compat.sort_envs(data, sort), batch_offset)
         end)
       end,
     })
@@ -473,8 +474,8 @@ function M.list_with(account, folder, page, qry, sort)
     local function search_batch(cli_page)
       local batch_offset = (cli_page - 1) * fetch_ps
       fetch_job = request.json({
-        cmd = 'envelope list --folder %q %s --page-size %d --page %d %s',
-        args = { folder, acct_flag, fetch_ps, cli_page, cli_qry },
+        cmd = compat.list_cmd(cli_qry),
+        args = compat.list_args(acct_flag, folder, fetch_ps, cli_page, cli_qry),
         msg = string.format('Fetching %s envelopes', folder),
         is_stale = function()
           return my_gen ~= fetch_generation
@@ -496,7 +497,7 @@ function M.list_with(account, folder, page, qry, sort)
               local actual_page = math.floor((batch_offset + i - 1) / ps) + 1
               saved_cursor_id = target_id
               vim.api.nvim_win_call(listing_win, function()
-                on_list_with(account, folder, actual_page, ps, qry, sort, data, batch_offset)
+                on_list_with(account, folder, actual_page, ps, qry, sort, compat.sort_envs(data, sort), batch_offset)
               end)
               return
             end
@@ -608,7 +609,7 @@ function M.read()
   probe.cancel(function()
     plog('probe cancelled, starting fetch')
     request.plain({
-      cmd = 'message read %s --folder %q %s',
+      cmd = 'message read %s -m %q %s',
       args = { account_flag(account), folder, current_id },
       msg = string.format('Fetching email %s', current_id),
       on_error = function()
@@ -749,7 +750,7 @@ function M.delete(first_line, last_line)
   local account, folder = context.resolve()
   probe.cancel(function()
     request.plain({
-      cmd = 'message delete %s --folder %q %s',
+      cmd = 'message delete %s -m %q %s',
       args = { account_flag(account), folder, ids },
       msg = 'Deleting email',
       on_data = function()
@@ -779,7 +780,7 @@ function M.copy(target_folder, first_line, last_line)
   local account, folder = context.resolve()
   probe.cancel(function()
     request.plain({
-      cmd = 'message copy %s --folder %q %q %s',
+      cmd = 'message copy %s -f %q -t %q %s',
       args = {
         account_flag(account),
         folder,
@@ -828,7 +829,7 @@ function M.move(target_folder, first_line, last_line)
   local account, folder = context.resolve()
   probe.cancel(function()
     request.plain({
-      cmd = 'message move %s --folder %q %q %s',
+      cmd = 'message move %s -f %q -t %q %s',
       args = {
         account_flag(account),
         folder,
@@ -907,7 +908,7 @@ function M.flag_add(first_line, last_line)
     local account, folder = context.resolve()
     probe.cancel(function()
       request.plain({
-        cmd = 'flag add %s --folder %q %s %s',
+        cmd = 'flag add %s -m %q -f %q %s',
         args = { account_flag(account), folder, flag, ids },
         msg = 'Adding flag: ' .. flag,
         on_data = function()
@@ -941,7 +942,7 @@ function M.flag_remove(first_line, last_line)
     local account, folder = context.resolve()
     probe.cancel(function()
       request.plain({
-        cmd = 'flag remove %s --folder %q %s %s',
+        cmd = 'flag remove %s -m %q -f %q %s',
         args = { account_flag(account), folder, flag, ids },
         msg = 'Removing flag: ' .. flag,
         on_data = function()
@@ -968,7 +969,7 @@ function M.mark_seen(first_line, last_line)
   local account, folder = context.resolve()
   probe.cancel(function()
     request.plain({
-      cmd = 'flag add %s --folder %q Seen %s',
+      cmd = 'flag add %s -m %q -f seen %s',
       args = { account_flag(account), folder, ids },
       msg = 'Marking as seen',
       on_data = function()
@@ -994,7 +995,7 @@ function M.mark_unseen(first_line, last_line)
   local account, folder = context.resolve()
   probe.cancel(function()
     request.plain({
-      cmd = 'flag remove %s --folder %q Seen %s',
+      cmd = 'flag remove %s -m %q -f seen %s',
       args = { account_flag(account), folder, ids },
       msg = 'Marking as unseen',
       on_data = function()
@@ -1016,7 +1017,7 @@ function M.download_attachments()
   local account, folder = context.resolve()
   local id = M.context_email_id()
   request.plain({
-    cmd = 'attachment download %s --folder %q %s',
+    cmd = 'attachment download %s -m %q %s',
     args = { account_flag(account), folder, id },
     msg = 'Downloading attachments',
     on_data = function(data)
@@ -1030,16 +1031,30 @@ function M.download_attachments()
   })
 end
 
---- Open current email in browser.
+--- Open current email in browser. v3 removed `message export --open`:
+--- fetch the raw RFC 5322 bytes and hand the file to the default handler.
 function M.open_browser()
   local context = require('himalaya.state.context')
   local account, folder = context.resolve()
   request.plain({
-    cmd = 'message export %s --folder %q --open %s',
+    cmd = 'message read %s -m %q --raw %s',
     args = { account_flag(account), folder, M.context_email_id() },
     msg = 'Opening message in the browser',
     on_data = function(data)
-      log.info(data)
+      if not data or vim.trim(data) == '' then
+        log.warn('Empty message')
+        return
+      end
+      local path = vim.fn.tempname() .. '.eml'
+      local f = io.open(path, 'w')
+      if not f then
+        log.warn('Could not write ' .. path)
+        return
+      end
+      f:write(data)
+      f:close()
+      vim.system({ 'xdg-open', path })
+      log.info('Opened ' .. path)
     end,
   })
 end
@@ -1154,8 +1169,8 @@ local function schedule_phase2_refetch(bufnr)
       resize_generation = resize_generation + 1
       local my_gen = resize_generation
       resize_job = request.json({
-        cmd = 'envelope list --folder %q %s --page-size %d --page %d %s',
-        args = { folder_cur, account_flag(account), ps, cur_page, resize_cli_qry },
+        cmd = compat.list_cmd(resize_cli_qry),
+        args = compat.list_args(account_flag(account), folder_cur, ps, cur_page, resize_cli_qry),
         msg = 'Refetching page after resize',
         silent = true,
         is_stale = function()
@@ -1168,7 +1183,7 @@ local function schedule_phase2_refetch(bufnr)
           end
           saved_cursor_id = cursor_id
           vim.api.nvim_win_call(listing_win, function()
-            on_list_with(account, folder_cur, cur_page, ps, cur_query, cur_sort, data)
+            on_list_with(account, folder_cur, cur_page, ps, cur_query, cur_sort, compat.sort_envs(data, cur_sort))
           end)
         end,
       })

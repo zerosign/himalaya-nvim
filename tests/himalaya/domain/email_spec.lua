@@ -78,15 +78,15 @@ describe('himalaya.domain.email', function()
 
   describe('build_cli_query', function()
     it('returns filter only when sort is empty', function()
-      assert.are.equal('subject hello', email._build_cli_query('subject hello', ''))
+      assert.are.equal('subject:hello', email._build_cli_query('subject hello', ''))
     end)
 
-    it('returns order-by only when filter is empty', function()
-      assert.are.equal('order by date desc', email._build_cli_query('', 'date desc'))
+    it('drops sort: v3 has no server-side order-by', function()
+      assert.are.equal('', email._build_cli_query('', 'date desc'))
     end)
 
-    it('combines filter and sort', function()
-      assert.are.equal('subject hello order by date asc', email._build_cli_query('subject hello', 'date asc'))
+    it('translates filter, ignores sort', function()
+      assert.are.equal('subject:hello', email._build_cli_query('subject hello', 'date asc'))
     end)
 
     it('returns empty when both are empty', function()
@@ -511,24 +511,25 @@ describe('himalaya.domain.email (extended)', function()
   end)
 
   describe('list_with sort integration', function()
-    it('includes order by in CLI query', function()
+    it('dispatches queries to envelope search with v3 grammar', function()
       track(make_listing_buf({ 1 }))
       email.list_with('acct', 'INBOX', 1, 'subject hello', 'date desc')
       assert.is_not_nil(captured_json)
-      -- The last arg should contain the full CLI query
+      assert.truthy(captured_json.cmd:find('envelope search'))
+      -- The last arg is the translated v3 query
       local args = captured_json.args
       local cli_qry = args[#args]
-      assert.truthy(cli_qry:find('order by date desc'))
-      assert.truthy(cli_qry:find('subject hello'))
+      assert.truthy(cli_qry:find('subject:hello'))
     end)
 
-    it('defaults sort to date desc', function()
+    it('empty query uses envelope list without server-side sort', function()
       track(make_listing_buf({ 1 }))
       email.list_with('acct', 'INBOX', 1, '')
       assert.is_not_nil(captured_json)
+      assert.truthy(captured_json.cmd:find('envelope list'))
+      assert.is_falsy(captured_json.cmd:find('order by'))
       local args = captured_json.args
-      local cli_qry = args[#args]
-      assert.truthy(cli_qry:find('order by date desc'))
+      assert.are.equal(1, args[#args])
     end)
   end)
 
@@ -766,7 +767,7 @@ describe('himalaya.domain.email (extended)', function()
       email.mark_seen()
       assert.is_not_nil(captured_plain)
       assert.truthy(captured_plain.cmd:find('flag add'))
-      assert.truthy(captured_plain.cmd:find('Seen'))
+      assert.truthy(captured_plain.cmd:find('%-f seen'))
     end)
 
     it('on_data refreshes listing via saved_view', function()
@@ -809,7 +810,7 @@ describe('himalaya.domain.email (extended)', function()
       email.mark_unseen()
       assert.is_not_nil(captured_plain)
       assert.truthy(captured_plain.cmd:find('flag remove'))
-      assert.truthy(captured_plain.cmd:find('Seen'))
+      assert.truthy(captured_plain.cmd:find('%-f seen'))
     end)
 
     it('on_data emits EmailMarkedUnseen event', function()
@@ -1007,7 +1008,8 @@ describe('himalaya.domain.email (extended)', function()
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.open_browser()
       assert.is_not_nil(captured_plain)
-      assert.truthy(captured_plain.cmd:find('message export'))
+      assert.truthy(captured_plain.cmd:find('message read'))
+      assert.truthy(captured_plain.cmd:find('%-%-raw'))
     end)
 
     it('on_data logs output', function()
@@ -1015,8 +1017,14 @@ describe('himalaya.domain.email (extended)', function()
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.open_browser()
       local orig = vim.notify
+      local orig_sys = vim.system
       vim.notify = function() end
+      -- never spawn a real opener from tests
+      vim.system = function()
+        return { kill = function() end }
+      end
       captured_plain.on_data('Opened in browser')
+      vim.system = orig_sys
       vim.notify = orig
     end)
   end)

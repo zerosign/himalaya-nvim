@@ -44,16 +44,26 @@ function M.prefetch(bufnr, account, folder, email_id)
   local state = { tmpdir = tmpdir, email_id = email_id, done = false, ok = false, callbacks = {} }
   prefetch_state[bufnr] = state
 
-  local cmd = request._build_cmd(
-    'message export %s --folder %q -d %q %s',
-    { account_state.flag(account), folder, tmpdir, email_id },
-    'plain'
-  )
+  local cmd = request._build_cmd('message read %s -m %q %s', { account_state.flag(account), folder, email_id }, 'json')
 
   state.job = vim.system(cmd, { text = true, env = { RUST_LOG = 'off' } }, function(result)
     vim.schedule(function()
       state.done = true
-      state.ok = result.code == 0
+      -- v3 dropped `message export`: read the structured message and write
+      -- its html/text body part where do_render globs for *.html
+      state.ok = false
+      if (result.code == 0 or result.code == 3) and result.stdout then
+        local ok, msg = pcall(vim.json.decode, result.stdout)
+        local body = ok and type(msg) == 'table' and (msg.html ~= vim.NIL and msg.html or msg.text) or nil
+        if type(body) == 'string' and body ~= '' then
+          local f = io.open(tmpdir .. '/email.html', 'w')
+          if f then
+            f:write(body)
+            f:close()
+            state.ok = true
+          end
+        end
+      end
       state.job = nil
       for _, cb in ipairs(state.callbacks) do
         cb(state)
@@ -2531,14 +2541,23 @@ function M.render()
     plog('no pre-fetch, starting fresh export')
     local tmpdir = vim.fn.tempname()
     vim.fn.mkdir(tmpdir, 'p')
-    request.plain({
-      cmd = 'message export %s --folder %q -d %q %s',
-      args = { account_flag, folder, tmpdir, email_id },
+    request.json({
+      cmd = 'message read %s -m %q %s',
+      args = { account_flag, folder, email_id },
       msg = 'Exporting email HTML',
-      on_data = function()
+      on_data = function(msg)
+        local body = (msg.html ~= vim.NIL and msg.html) or (msg.text ~= vim.NIL and msg.text)
+        if type(body) == 'string' and body ~= '' then
+          local f = io.open(tmpdir .. '/email.html', 'w')
+          if f then
+            f:write(body)
+            f:close()
+          end
+        end
         plog('himalaya export done')
         do_render(tmpdir)
       end,
+      on_error = function() end,
     })
   end
 

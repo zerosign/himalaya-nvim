@@ -10,6 +10,7 @@ describe('himalaya.domain.email.image', function()
   local orig_executable
   local orig_filereadable
   local orig_tempname
+  local orig_io_open
   local orig_mkdir
   local orig_delete
   local orig_hrtime
@@ -96,13 +97,18 @@ describe('himalaya.domain.email.image', function()
     }
 
     package.loaded['himalaya.request'] = {
-      json = function() end,
+      json = function(opts)
+        last_request_plain_opts = opts
+        if opts and opts.on_data then
+          opts.on_data({ html = '<p>stub</p>', text = 'stub' })
+        end
+      end,
       plain = function(opts)
         last_request_plain_opts = opts
       end,
       _build_cmd = function(fmt, args, mode)
         last_build_cmd_args = { fmt = fmt, args = args, mode = mode }
-        return { 'himalaya', 'message', 'export' }
+        return { 'himalaya', '--json', 'message', 'read' }
       end,
     }
 
@@ -138,9 +144,22 @@ describe('himalaya.domain.email.image', function()
     }
 
     image_mod = require('himalaya.domain.email.image')
+
+    -- v3: the export replacement writes the message body through io.open;
+    -- hand out fake write handles so prefetch/fresh_export reach ok=true
+    orig_io_open = io.open
+    io.open = function(path, mode)
+      if mode and mode:find('^w') then
+        return { write = function() end, close = function() end }
+      end
+      return orig_io_open(path, mode)
+    end
   end)
 
   after_each(function()
+    if orig_io_open then
+      io.open = orig_io_open
+    end
     vim.system = orig_system
     vim.fn.executable = orig_executable
     vim.fn.filereadable = orig_filereadable
@@ -167,7 +186,7 @@ describe('himalaya.domain.email.image', function()
 
       assert.is_true(mkdir_called)
       assert.is_not_nil(last_build_cmd_args)
-      assert.are.equal('plain', last_build_cmd_args.mode)
+      assert.are.equal('json', last_build_cmd_args.mode)
       assert.is_not_nil(last_system_args)
     end)
 
@@ -621,7 +640,7 @@ describe('himalaya.domain.email.image', function()
       image_mod.render()
 
       assert.is_not_nil(last_request_plain_opts)
-      assert.truthy(last_request_plain_opts.cmd:find('message export'))
+      assert.truthy(last_request_plain_opts.cmd:find('message read'))
     end)
 
     it('uses completed pre-fetch when available', function()
@@ -645,7 +664,7 @@ describe('himalaya.domain.email.image', function()
       vim.schedule = function(fn)
         fn()
       end
-      system_callback({ code = 0 })
+      system_callback({ code = 0, stdout = '{"html":"<p>pre</p>"}' })
       vim.schedule = orig_schedule
 
       -- Now render should use the pre-fetched export (not call request.plain)
@@ -710,7 +729,7 @@ describe('himalaya.domain.email.image', function()
       vim.schedule = function(fn)
         fn()
       end
-      system_callback({ code = 0 })
+      system_callback({ code = 0, stdout = '{"html":"<p>pre</p>"}' })
       vim.schedule = orig_schedule
 
       -- do_render should have been invoked (autocmd was created)
@@ -777,7 +796,7 @@ describe('himalaya.domain.email.image', function()
     vim.schedule = function(fn)
       fn()
     end
-    system_callback({ code = 0 })
+    system_callback({ code = 0, stdout = '{"html":"<p>pre</p>"}' })
     vim.schedule = orig_schedule
 
     -- Stub vim.fn.glob to return an HTML file (or empty if opts.no_html)
@@ -1533,12 +1552,14 @@ describe('himalaya.domain.email.image', function()
       -- No pre-fetch state, so fresh_export will be called
       local plain_opts
       package.loaded['himalaya.request'] = {
-        json = function() end,
+        json = function(opts)
+          plain_opts = opts
+        end,
         plain = function(opts)
           plain_opts = opts
         end,
         _build_cmd = function(_fmt, _args, _mode)
-          return { 'himalaya', 'message', 'export' }
+          return { 'himalaya', '--json', 'message', 'read' }
         end,
       }
       -- Reload to pick up new request mock
@@ -1556,8 +1577,8 @@ describe('himalaya.domain.email.image', function()
       assert.is_not_nil(plain_opts)
       assert.is_not_nil(plain_opts.on_data)
 
-      -- Call on_data to trigger do_render
-      plain_opts.on_data()
+      -- Call on_data to trigger do_render (v3: decoded message table)
+      plain_opts.on_data({ html = '<p>x</p>' })
 
       -- do_render ran and found no HTML -> silently returns
       assert.are.equal(0, #log_calls.warn)

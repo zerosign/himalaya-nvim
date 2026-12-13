@@ -2,7 +2,7 @@ local config = require('himalaya.config')
 
 local M = {}
 
-local default_flags = { 'Seen', 'Answered', 'Flagged', 'Deleted', 'Draft' }
+local default_flags = { 'seen', 'answered', 'flagged', 'draft', 'important', 'junk' }
 
 function M.complete_list()
   local cfg = config.get()

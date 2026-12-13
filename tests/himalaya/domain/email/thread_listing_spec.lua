@@ -652,7 +652,7 @@ describe('himalaya.domain.email.thread_listing', function()
     it('issues CLI request with correct command', function()
       thread_listing.list()
       assert.is_not_nil(captured_opts)
-      assert.truthy(captured_opts.cmd:find('envelope thread'))
+      assert.truthy(captured_opts.cmd:find('envelope list'))
     end)
 
     it('shows loading indicator', function()
@@ -1271,7 +1271,7 @@ describe('himalaya.domain.email.thread_listing', function()
       thread_listing.list()
       -- A new network request should have been made
       assert.are.equal(before_count + 1, #request_calls)
-      assert.truthy(request_calls[#request_calls].cmd:find('envelope thread'))
+      assert.truthy(request_calls[#request_calls].cmd:find('envelope list'))
 
       vim.api.nvim_buf_delete(bufnr, { force = true })
       package.loaded['himalaya.request'] = nil
