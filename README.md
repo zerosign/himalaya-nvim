@@ -1,13 +1,55 @@
 <div align="center">
   <img src="./logo.svg" alt="Logo" width="128" height="128" />
   <h1>Himalaya Nvim</h1>
-  <p>Neovim front-end for the email client <a href="https://github.com/xav-ie/himalaya">Himalaya CLI</a></p>
-  <p><em>🌱 A heavily modified fork of <a href="https://github.com/pimalaya/himalaya-vim">pimalaya/himalaya-vim</a></em></p>
-  <p>
-    <a href="https://github.com/xav-ie/himalaya/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/xav-ie/himalaya?color=success"/></a>
-    <a href="https://github.com/xav-ie/himalaya-nvim/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/xav-ie/himalaya-nvim/actions/workflows/ci.yml/badge.svg"/></a>
-  </p>
+  <p>Neovim front-end for the <a href="https://github.com/pimalaya/himalaya">Himalaya CLI</a> — text-first mail for the terminal.</p>
+  <p><em>🌱 Simplified himalaya-v3 fork of <a href="https://github.com/xav-ie/himalaya-nvim">xav-ie/himalaya-nvim</a>, descended from <a href="https://github.com/pimalaya/himalaya-vim">pimalaya/himalaya-vim</a></em></p>
 </div>
+
+## About this fork
+
+> **⚠️ AI-assisted development.** This fork's work — the himalaya v3
+> port, the browser-stack removal, the pandoc pipeline, layout changes,
+> and most test migrations — was produced with substantial assistance
+> from AI coding agents under human direction and review. Behavior is
+> guarded by the bundled spec suite, but expect AI-shaped prose,
+> occasional stale comments, and judgment calls that deserve a second
+> look. Please file issues against **zerosign/himalaya-nvim** for
+> anything introduced here; upstream (`xav-ie/himalaya-nvim`) is not
+> responsible for this fork's changes.
+
+This is a deliberately **simplified** fork, built to daily-drive mail on
+foot + Neovim with the **himalaya CLI v3**:
+
+- **v3-native end to end** — `--json`, `{iana,raw}` flags, `hasAttachment`,
+  address arrays, `mailbox list`, `-m`, exit-3 partial results, per-item
+  `errors` surfaced, listing `total`/`nextPage` metadata
+- **No browser stack** — the image/chrome/cdp/websocket renderer
+  (~4,500 lines, chrome-headless-shell + ImageMagick + a forked image.nvim)
+  is gone. HTML mail is converted with **pandoc → Markdown** and styled by
+  your Markdown plugin (`gI` toggles raw ↔ Markdown)
+- **Pickers: snacks.nvim + native** — telescope/fzf integrations removed;
+  falls back to `vim.ui.select`
+- **Threads synthesized client-side** from `messageId`/`inReplyTo`
+  (v3 removed `envelope thread`); `order by` replaced by client sorting
+- **Dead-weight trim** — nix packaging, CI workflows, demo pipeline, debug
+  instrumentation, and every v1-era compatibility path removed
+- Requires **himalaya CLI ≥ 3.0** (main branch of this repo keeps the
+  v1/v2-compatible `master`-era behavior at tag/commit `9652b54`)
+
+### Thanks
+
+- **[xavier / xav-ie](https://github.com/xav-ie)** — for
+  [himalaya-nvim](https://github.com/xav-ie/himalaya-nvim): the thread
+  view, search popup, listing UX, test harness, and docs this fork builds
+  directly upon, and for the generous state-maintainer handoff of the
+  original `pimalaya/himalaya-vim`
+- **[Clément / soywod](https://github.com/soywod)** and the whole
+  **[pimalaya](https://pimalaya.org)** project — the Himalaya CLI v3
+  (plus ortie, neverest, cardamum, calendula, mml) and the original
+  himalaya-vim plugin that started all of this
+- **[Neovim](https://neovim.io)** maintainers — `vim.pack`, `winbar`,
+  extmarks, and the UI model that make a terminal mail client this nice
+  possible
 
 <!-- GEN:media src="himalaya" alt="Himalaya demo" -->
 <img src="https://himalaya-nvim.xav.ie/himalaya.svg?v=1" width="100%" alt="Himalaya demo">
@@ -28,20 +70,18 @@
 - **Per-account signatures** — global or per-account email signatures
 - **Background sync** — periodic re-fetch while idle
 - **Events system** — hook into `EmailsListed`, `EmailRead`, `ComposeOpened`, and more
-- **Picker integration** — native, fzf, fzf-lua, or Telescope for account/folder selection
+- **Picker integration** — [snacks.nvim](https://github.com/folke/snacks.nvim) when installed, native `vim.ui.select` otherwise
 - **Mock mode** — try the plugin without a real email account or CLI binary
 
 ## Requirements
 
 - Neovim >= 0.10
-- [Himalaya CLI](https://pimalaya.org/himalaya/cli/latest/installation/) (not needed in mock mode)
+- [Himalaya CLI v3](https://pimalaya.org/himalaya/cli/latest/installation/) — this fork requires >= 3.0 (not needed in mock mode)
 
-**Optional picker integrations** (auto-detected if installed):
-- [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim)
-- [fzf-lua](https://github.com/ibhagwan/fzf-lua)
-- [fzf.vim](https://github.com/junegunn/fzf.vim)
-
-Falls back to a built-in native picker if none are present.
+**HTML mail**: converted through [pandoc](https://pandoc.org) (`pacman -S pandoc`)
+into Markdown in the reading pane; pair with
+[render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim).
+No conversion happens if pandoc is missing (plain text remains, `gI` is a no-op).
 
 **HTML as Markdown** (default): requires `pandoc` (`pacman -S pandoc`). Pair with [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim) for styled display; `gI` toggles between the original text and the Markdown view.
 
@@ -78,12 +118,8 @@ require('himalaya').setup({
   -- Path to a custom himalaya config file (nil = CLI default)
   config_path = nil,
 
-  -- Folder/account picker: 'native', 'fzf', 'fzf-lua', or 'telescope'
-  -- nil = auto-detect (telescope > fzf-lua > fzf > native)
+  -- Picker backend for folder/account selection: 'snacks' | 'native' (nil = auto-detect, snacks when installed)
   folder_picker = nil,
-
-  -- Show preview in Telescope picker
-  telescope_preview = false,
 
   -- Shell command for contact completion (omnifunc); %s = query
   complete_contact_cmd = nil,
@@ -109,7 +145,7 @@ require('himalaya').setup({
 
   -- Compact IDs: remove the ID column and reclaim its width for the subject.
   -- nil/false: never, true: when narrow, "always": always.
-  compact_ids = nil,
+  compact_ids = 'always',
 
   -- Show vertical separators between columns
   gutters = true,
@@ -153,8 +189,17 @@ require('himalaya').setup({
     under = 'below',
   },
 
-  -- HTML -> Markdown rendering (pandoc)
-  html_markdown = { enabled = true, auto = true, binary = 'pandoc' },
+  -- HTML -> Markdown rendering: text-native rich-mail viewing.
+  -- Emails carrying HTML parts are converted with pandoc and displayed
+  -- as Markdown (pairs with render-markdown.nvim / any markdown viewer).
+  -- No browser, no image protocol, works in foot and over ssh.
+  --   enabled: master switch; auto: convert HTML bodies right after open;
+  --   binary: pandoc executable.
+  html_markdown = {
+    enabled = true,
+    auto = true,
+    binary = 'pandoc',
+  },
 
   -- Enable mock mode (no CLI binary or email account needed)
   mock = false,

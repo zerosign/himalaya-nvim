@@ -46,7 +46,6 @@ To customize options, pass a table:
     executable = 'himalaya',
     config_path = nil,
     folder_picker = nil,
-    telescope_preview = false,
     complete_contact_cmd = nil,
     custom_flags = {},
     always_confirm = true,
@@ -86,86 +85,11 @@ folder_picker ~
 
   Defines the provider used for selecting folders. Valid values:
     `'native'`    - Vim native |vim.ui.select|
-    `'fzf'`       - fzf.vim (https://github.com/junegunn/fzf.vim)
-    `'fzflua'`    - fzf-lua (https://github.com/ibhagwan/fzf-lua)
-    `'telescope'` - telescope.nvim (https://github.com/nvim-telescope/telescope.nvim)
+    `'snacks'`    - snacks.nvim picker (https://github.com/folke/snacks.nvim)
 
   When nil, the first available provider is auto-detected. See
   |himalaya-pickers| for detection order.
 
-                                       *himalaya-config-telescope_preview*
-telescope_preview ~
-  Type: `boolean`
-  Default: `false`
-
-  Enable folder preview when using the telescope.nvim picker.
-
-                                    *himalaya-config-complete_contact_cmd*
-complete_contact_cmd ~
-  Type: `string|nil`
-  Default: `nil`
-
-  External command used for contact completion. When set, |completefunc| is
-  configured in email writing buffers so contacts can be completed with
-  `<C-x><C-u>`.
-
-  The command must print each result on its own line with tab-separated
-  fields. The first field is the email address; the second (optional) is
-  the display name. `%s` in the command is replaced with the search query.
-
-  Example:
->lua
-    complete_contact_cmd = 'khard email --parsable --search-in-source-files %s'
-<
-
-                                           *himalaya-config-custom_flags*
-custom_flags ~
-  Type: `table` (list of strings)
-  Default: `{}`
-
-  Additional custom email flags that himalaya-nvim should recognise for
-  flag completion. Standard flags (answered, draft, flagged, seen) are
-  always included.
-
-  Example:
->lua
-    custom_flags = { 'urgent', 'reviewed' }
-<
-
-                                        *himalaya-config-always_confirm*
-always_confirm ~
-  Type: `boolean`
-  Default: `true`
-
-  When true, himalaya-nvim prompts for confirmation before moving or
-  deleting messages.
-
-                                              *himalaya-config-signature*
-signature ~
-  Type: `string|table|nil`
-  Default: `nil`
-
-  Email signature appended to compose buffers. When set, a blank line
-  followed by the signature text is appended after the template content.
-
-  As a string, the same signature is used for all accounts:
->lua
-    signature = '--\nJohn Doe'
-<
-  As a table, keys are account names and values are signature strings:
->lua
-    signature = {
-      work = '--\nJohn Doe | Acme Corp',
-      personal = '--\nJohn',
-    }
-<
-  When nil or when the current account has no matching key, no signature
-  is appended.
-
-                                            html_markdown ~
-
-  HTML -> Markdown rendering table: `enabled`, `auto`, `binary`
-  (pandoc executable). See |himalaya-nvim-html-markdown|.
 
 ==============================================================================
 5. COMMANDS                                               *himalaya-commands*
@@ -302,13 +226,11 @@ Himalaya-nvim supports multiple folder picker providers. When
 |himalaya-config-folder_picker| is nil (the default), auto-detection is
 used in the following order:
 
-  1. telescope.nvim (if available)
-  2. fzf-lua (if available)
-  3. fzf.vim (if available)
+  1. snacks.nvim (if loaded)
   4. native (vim.ui.select, always available)
 
 To force a specific picker, set |himalaya-config-folder_picker| to one of:
-`'telescope'`, `'fzflua'`, `'fzf'`, or `'native'`.
+`'snacks'` or `'native'`.
 
 ==============================================================================
 8. EVENTS                                                   *himalaya-events*

@@ -40,12 +40,18 @@ An optional scope in parentheses narrows the subject: `feat(compose): add cc fie
 
 ### Prerequisites
 
-The project uses [Nix](https://nixos.org/) for a fully reproducible dev
-environment. Install Nix with the
-[DeterminateSystems installer](https://github.com/DeterminateSystems/nix-installer)
-if you don't have it.
+This project's dev toolchain is plain, reproducible enough via your distro:
 
-### Enter the dev shell
+```sh
+# Arch/Cachy example
+sudo pacman -S neovim luajit luarocks stylua luacheck
+luarocks config --scope user lua_version 5.1
+luarocks --local install busted nlua
+export PATH="$HOME/.luarocks/bin:$PATH"   # plus an `nlua` shim: #!/bin/sh
+exec nvim -l "$@"
+```
+
+## Enter the dev shell
 
 ```sh
 nix develop
@@ -100,7 +106,7 @@ make perf          # run performance benchmarks; results written to perf-results
 A single spec file:
 
 ```sh
-nix develop --command busted tests/himalaya/domain/email/compose_spec.lua
+busted tests/himalaya/domain/email/compose_spec.lua
 ```
 
 **Tests are a first-class contribution.** PRs that add tests for existing
@@ -120,7 +126,7 @@ Test structure conventions:
 
 ```sh
 make lint          # luacheck lua/ tests/
-make fmt           # format in place via nix fmt (stylua + nixfmt, orchestrated by treefmt-nix)
+just fmt-fix         # stylua in place (just fmt to check)
 make fmt-check     # fail if anything is unformatted (runs in CI)
 make check         # run all CI checks at once (fmt-check, lint, coverage-check, gen-docs-check)
 ```
@@ -158,8 +164,6 @@ files live in `demo/` alongside the output mp4s.
 
 ```sh
 vhs demo/listing.tape              # record a single tape
-nix run .#build-demo               # render all tapes + apply video filters
-nix run .#upload-demo              # upload to Cloudflare R2 (requires credentials)
 ```
 
 The `demo/init.lua` file sets up a minimal Neovim environment (no external
