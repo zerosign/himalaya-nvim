@@ -672,19 +672,27 @@ describe('himalaya.domain.email.thread_listing', function()
       thread_listing.list()
 
       -- Feed edge data: one thread with two messages
-      local edges = {
+      local envs = {
         {
-          { id = '0' },
-          { id = '1', subject = 'Root', from = { name = 'Alice' }, date = '2024-01-01 10:00:00+00:00' },
-          0,
+          id = '1',
+          messageId = '<root1>',
+          inReplyTo = {},
+          subject = 'Root',
+          from = { { name = 'Alice', email = 'alice@x.y' } },
+          flags = {},
+          date = '2024-01-01 10:00:00+00:00',
         },
         {
-          { id = '1', subject = 'Root', from = { name = 'Alice' }, date = '2024-01-01 10:00:00+00:00' },
-          { id = '2', subject = 'Reply', from = { name = 'Bob' }, date = '2024-01-02 10:00:00+00:00' },
-          1,
+          id = '2',
+          messageId = '<reply1>',
+          inReplyTo = { '<root1>' },
+          subject = 'Reply',
+          from = { { name = 'Bob', email = 'bob@x.y' } },
+          flags = {},
+          date = '2024-01-02 10:00:00+00:00',
         },
       }
-      captured_opts.on_data(edges)
+      captured_opts.on_data(envs)
 
       -- Buffer should now contain rendered lines
       local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
@@ -828,14 +836,22 @@ describe('himalaya.domain.email.thread_listing', function()
       thread_listing.list(nil, { restore_email_id = '2' })
       captured_opts.on_data({
         {
-          { id = '0' },
-          { id = '2', subject = 'Target', from = { name = 'Y' }, date = '2024-01-02 10:00:00+00:00' },
-          0,
+          id = '2',
+          messageId = '<t2>',
+          inReplyTo = {},
+          subject = 'Target',
+          from = { { name = 'Y', email = 'y@x.z' } },
+          flags = {},
+          date = '2024-01-02 10:00:00+00:00',
         },
         {
-          { id = '0' },
-          { id = '1', subject = 'Other', from = { name = 'X' }, date = '2024-01-01 10:00:00+00:00' },
-          0,
+          id = '1',
+          messageId = '<t1>',
+          inReplyTo = {},
+          subject = 'Other',
+          from = { { name = 'X', email = 'x@y.z' } },
+          flags = {},
+          date = '2024-01-01 10:00:00+00:00',
         },
       })
       -- Cursor should be on the line with id=2

@@ -552,11 +552,11 @@ local function mark_envelope_seen(email_id)
     if tostring(env.id) == eid then
       local flags = env.flags or {}
       for _, f in ipairs(flags) do
-        if f == 'Seen' then
+        if type(f) == 'table' and f.iana == 'seen' then
           return
         end
       end
-      table.insert(flags, 'Seen')
+      table.insert(flags, { iana = 'seen', raw = '\\Seen' })
       env.flags = flags
       break
     end
@@ -632,10 +632,6 @@ function M.read()
         local reading_win = win.find_by_name('Himalaya/read email')
         if reading_win then
           vim.api.nvim_set_current_win(reading_win)
-          -- Clear any rendered image before reusing the buffer.
-          if vim.b.himalaya_image_rendered then
-            require('himalaya.domain.email.image').clear()
-          end
           reused = true
         end
 
@@ -668,32 +664,12 @@ function M.read()
         vim.b.himalaya_account = account
         vim.b.himalaya_folder = folder
         vim.b.himalaya_current_email_id = current_id
-        vim.b.himalaya_image_png = nil
         vim.bo.filetype = 'himalaya-email-reading'
         vim.bo.modified = false
         vim.cmd('0')
         plog('buffer populated, email visible')
 
-        -- Pre-fetch HTML export in background so gi is instant.
         local cur_buf = vim.api.nvim_get_current_buf()
-        local image_mod = require('himalaya.domain.email.image')
-        image_mod.prefetch(cur_buf, account, folder, current_id)
-
-        -- Auto-render as image when image_mode is enabled.
-        local render_cfg = require('himalaya.config').get().render_html
-        if render_cfg and render_cfg.image_mode then
-          local scheduled_id = current_id
-          vim.schedule(function()
-            if
-              vim.api.nvim_buf_is_valid(cur_buf)
-              and not vim.b[cur_buf].himalaya_image_rendered
-              and vim.b[cur_buf].himalaya_current_email_id == scheduled_id
-            then
-              image_mod.render()
-            end
-          end)
-        end
-
         require('himalaya.events').emit('EmailRead', {
           account = account,
           folder = folder,
@@ -701,14 +677,13 @@ function M.read()
           bufnr = cur_buf,
         })
         mark_envelope_seen(current_id)
-        -- Wipe stale email reading buffers (clear images first).
+        -- text-native HTML viewing: pandoc -> markdown (gI toggles)
+        require('himalaya.domain.email.markdown').auto_render(cur_buf)
+        -- Wipe stale email reading buffers.
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
           if vim.api.nvim_buf_is_valid(bufnr) and bufnr ~= cur_buf then
             local bname = vim.api.nvim_buf_get_name(bufnr)
             if bname:find('Himalaya/read email', 1, true) then
-              if vim.b[bufnr].himalaya_image_rendered then
-                require('himalaya.domain.email.image').clear(bufnr)
-              end
               vim.cmd('silent! bwipeout ' .. bufnr)
             end
           end
@@ -1042,30 +1017,35 @@ function M.download_attachments()
   })
 end
 
---- Open current email in browser. v3 removed `message export --open`:
---- fetch the raw RFC 5322 bytes and hand the file to the default handler.
+--- View the raw RFC 5322 source of the current email in-editor.
+--- Text-native: fetch via `message read --raw` into a scratch buffer
+--- (no browser, no external opener, nothing leaves Neovim).
 function M.open_browser()
   local context = require('himalaya.state.context')
   local account, folder = context.resolve()
   request.plain({
     cmd = 'message read %s -m %q --raw %s',
     args = { account_flag(account), folder, M.context_email_id() },
-    msg = 'Opening message in the browser',
+    msg = 'Opening raw message',
     on_data = function(data)
       if not data or vim.trim(data) == '' then
         log.warn('Empty message')
         return
       end
-      local path = vim.fn.tempname() .. '.eml'
-      local f = io.open(path, 'w')
-      if not f then
-        log.warn('Could not write ' .. path)
-        return
-      end
-      f:write(data)
-      f:close()
-      vim.system({ 'xdg-open', path })
-      log.info('Opened ' .. path)
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_name(buf, 'Himalaya/raw [' .. tostring(M.context_email_id()) .. ']')
+      vim.bo[buf].modifiable = true
+      vim.api.nvim_buf_set_lines(
+        buf,
+        0,
+        -1,
+        false,
+        vim.split((data:gsub('\r\n', '\n')):gsub('\r', '\n'), '\n', { plain = true })
+      )
+      vim.bo[buf].modifiable = false
+      vim.bo[buf].filetype = 'mail'
+      vim.cmd('belowright split | buffer ' .. buf)
+      vim.cmd('normal! 0')
     end,
   })
 end

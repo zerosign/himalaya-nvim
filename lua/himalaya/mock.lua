@@ -174,7 +174,7 @@ function M.json(opts)
   local cmd = subcmd(opts)
 
   local result
-  if cmd:match('^mailbox list') or cmd:match('^folder list') then
+  if cmd:match('^mailbox list') then
     result = data.folders()
   elseif cmd:match('^envelope') then
     local args = opts.args or {}

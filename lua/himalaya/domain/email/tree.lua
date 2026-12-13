@@ -69,9 +69,7 @@ function M.build(edges, opts)
   -- {name,email}; the tree and its sort keys want one object each
   local function norm_addr_field(node, field)
     local v = node[field]
-    if type(v) == 'string' then
-      node[field] = { name = v }
-    elseif type(v) == 'table' and type(v[1]) == 'table' then
+    if type(v) == 'table' and type(v[1]) == 'table' then
       node[field] = { name = v[1].name or '', addr = v[1].email or '', email = v[1].email or '' }
     end
   end

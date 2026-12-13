@@ -7,6 +7,7 @@ describe('himalaya.ui.renderer', function()
     package.loaded['himalaya.config'] = nil
     config = require('himalaya.config')
     config._reset()
+    config.setup({ compact_ids = false })
     renderer = require('himalaya.ui.renderer')
   end)
 
@@ -375,18 +376,19 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('compact_flags="always" produces 3 seps, no FLGS header, wider subject', function()
-      config.setup({ compact_flags = 'always' })
+      config.setup({ compact_ids = false, compact_flags = 'always' })
       local _ = renderer.compute_layout(envelopes, 80, function(item)
         return item
       end)
       -- Reset and compute without compact_flags
       config._reset()
+      config.setup({ compact_ids = false })
       local layout_default = renderer.compute_layout(envelopes, 80, function(item)
         return item
       end)
 
       -- Re-enable compact_flags for assertions
-      config.setup({ compact_flags = 'always' })
+      config.setup({ compact_ids = false, compact_flags = 'always' })
       local layout = renderer.compute_layout(envelopes, 80, function(item)
         return item
       end)
@@ -412,7 +414,7 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('compact_flags=true compacts only at narrow width', function()
-      config.setup({ compact_flags = true })
+      config.setup({ compact_ids = false, compact_flags = true })
       -- Wide: should NOT compact
       local layout_wide = renderer.compute_layout(envelopes, 80, function(item)
         return item
@@ -429,7 +431,7 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('render() prepends flags directly before subject when compacted', function()
-      config.setup({ compact_flags = 'always' })
+      config.setup({ compact_ids = false, compact_flags = 'always' })
       -- Unseen envelope: flag '*' should appear directly before subject
       local result = renderer.render(envelopes, 80)
       assert.is_true(result.flags_compacted)
@@ -446,7 +448,7 @@ describe('himalaya.ui.renderer', function()
     end)
 
     it('render() seen email has no flag padding in subject when compacted', function()
-      config.setup({ compact_flags = 'always' })
+      config.setup({ compact_ids = false, compact_flags = 'always' })
       local seen_envs = {
         {
           id = '1',
@@ -522,6 +524,7 @@ describe('himalaya.ui.renderer', function()
     it('subject_w gains id_w + sep when compacted', function()
       -- Compute without compact_ids
       config._reset()
+      config.setup({ compact_ids = false })
       local layout_default = renderer.compute_layout(envelopes, 80, function(item)
         return item
       end)

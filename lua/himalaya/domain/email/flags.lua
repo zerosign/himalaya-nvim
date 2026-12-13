@@ -45,8 +45,6 @@ function M.token_list(env)
       elseif f.raw and f.raw ~= vim.NIL then
         out[#out + 1] = f.raw
       end
-    elseif type(f) == 'string' then
-      out[#out + 1] = f
     end
   end
   return out
@@ -98,13 +96,7 @@ function M.debug_flags(label, envelopes)
     if not env.flags then
       nil_flags = nil_flags + 1
     else
-      local has_seen = false
-      for _, f in ipairs(env.flags) do
-        if f == 'Seen' then
-          has_seen = true
-          break
-        end
-      end
+      local has_seen = require('himalaya.domain.v3').has_flag(env, 'seen')
       if has_seen then
         seen = seen + 1
       else

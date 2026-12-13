@@ -91,7 +91,7 @@ function M.envelopes(folder, page_size, page, filter)
   return result
 end
 
---- Thread edges for a folder: synthesizes the v1 wire shape
+--- Thread edges for a folder: synthesizes edge tuples
 --- ({parent_env, child_env, depth}) from the flat v3 fixture list, exactly
 --- as the live path does via himalaya.domain.v3.thread_edges.
 function M.thread_edges(folder)

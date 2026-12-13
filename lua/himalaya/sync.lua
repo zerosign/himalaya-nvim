@@ -145,7 +145,7 @@ function M.poll()
         if not vim.api.nvim_win_is_valid(listing_win) then
           return
         end
-        data = v3.as_edges(data)
+        data = v3.thread_edges(data)
 
         -- Build new ID set from edges (both endpoints of each tuple)
         local new_ids_set = {}
@@ -181,7 +181,7 @@ function M.poll()
               local flat = id_map[tostring(row.env.id)]
               if flat then
                 row.env.flags = flat.flags
-                row.env.has_attachment = flat.has_attachment
+                row.env.hasAttachment = flat.hasAttachment
               end
             end
           end

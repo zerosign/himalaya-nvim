@@ -8,6 +8,7 @@ describe('himalaya.ui.thread_renderer', function()
     package.loaded['himalaya.config'] = nil
     config = require('himalaya.config')
     config._reset()
+    config.setup({ compact_ids = false })
     thread_renderer = require('himalaya.ui.thread_renderer')
   end)
 
@@ -199,7 +200,7 @@ describe('himalaya.ui.thread_renderer', function()
     end)
 
     it('works without gutters', function()
-      config.setup({ gutters = false })
+      config.setup({ compact_ids = false, gutters = false })
       local rows = {
         {
           env = { id = '1', subject = 'Test', from = { name = 'Alice' }, date = '2024-01-01 10:00:00+00:00' },
@@ -219,7 +220,7 @@ describe('himalaya.ui.thread_renderer', function()
 
     describe('compact_flags', function()
       it('produces 3 seps when compacted', function()
-        config.setup({ compact_flags = 'always' })
+        config.setup({ compact_ids = false, compact_flags = 'always' })
         local rows = {
           {
             env = {
@@ -248,7 +249,7 @@ describe('himalaya.ui.thread_renderer', function()
       end)
 
       it('prepends flags before tree prefix when compacted', function()
-        config.setup({ compact_flags = 'always' })
+        config.setup({ compact_ids = false, compact_flags = 'always' })
         local rows = {
           {
             env = {
@@ -337,6 +338,7 @@ describe('himalaya.ui.thread_renderer', function()
         -- One fewer separator than default
         local default_result = (function()
           config._reset()
+          config.setup({ compact_ids = false })
           return thread_renderer.render(rows, 80)
         end)()
         local default_seps = 0

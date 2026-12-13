@@ -7,7 +7,7 @@ local M = {}
 local FLAG_ORDER = { 'flagged', 'unseen', 'answered', 'attachment' }
 M.FLAG_ORDER = FLAG_ORDER
 
---- Map JSON flags array + has_attachment to compact symbols.
+--- Map v3 flags ({iana,raw}) + hasAttachment to compact symbols.
 --- @param envelope table
 --- @param cfg? table  optional config (defaults to config.get())
 --- @return string

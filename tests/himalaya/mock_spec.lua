@@ -33,10 +33,10 @@ describe('himalaya.mock', function()
   end)
 
   describe('json', function()
-    it('routes folder list command', function()
+    it('routes mailbox list command', function()
       local received
       mock.json({
-        cmd = 'folder list %s',
+        cmd = 'mailbox list %s',
         args = { '' },
         on_data = function(d)
           received = d
@@ -242,7 +242,7 @@ describe('himalaya.mock', function()
     it('respects is_stale callback', function()
       local received
       mock.json({
-        cmd = 'folder list %s',
+        cmd = 'mailbox list %s',
         args = { '' },
         is_stale = function()
           return true

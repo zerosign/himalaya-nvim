@@ -2301,7 +2301,7 @@ describe('himalaya.domain.email resize_listing', function()
       local envs = vim.b.himalaya_envelopes
       local found_seen = false
       for _, f in ipairs(envs[8].flags) do
-        if f == 'Seen' then
+        if type(f) == 'table' and f.iana == 'seen' then
           found_seen = true
         end
       end
@@ -2313,7 +2313,7 @@ describe('himalaya.domain.email resize_listing', function()
       envs = vim.b.himalaya_envelopes
       found_seen = false
       for _, f in ipairs(envs[8].flags) do
-        if f == 'Seen' then
+        if type(f) == 'table' and f.iana == 'seen' then
           found_seen = true
         end
       end

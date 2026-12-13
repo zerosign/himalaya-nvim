@@ -168,7 +168,9 @@ function M.json(opts)
         end
         return nil
       end
-      return require('himalaya.domain.v3').unwrap(data)
+      local v3m = require('himalaya.domain.v3')
+      v3m.strip_nils(data)
+      return v3m.unwrap(data)
     end),
   })
 end

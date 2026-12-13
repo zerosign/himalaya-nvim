@@ -53,9 +53,8 @@ describe('himalaya.domain.v3', function()
       assert.are.equal('ann@x.y', a.email)
     end)
 
-    it('addr_first accepts normalized objects and strings', function()
+    it('addr_first accepts tree-normalized objects', function()
       assert.are.equal('bob@x.y', v3.addr_first({ name = '', addr = 'bob@x.y' }).email)
-      assert.are.equal('x@y.z', v3.addr_first('x@y.z').email)
       assert.are.equal('', v3.addr_first(nil).name)
     end)
 
@@ -87,10 +86,6 @@ describe('himalaya.domain.v3', function()
       assert.are.equal('1', tostring(edges[1][2].id))
       assert.are.equal('1', tostring(edges[2][1].id))
       assert.are.equal('2', tostring(edges[2][2].id))
-    end)
-    it('as_edges keeps prebuilt tuples untouched', function()
-      local edges = { { { id = '0' }, { id = '1', flags = {} }, 0 } }
-      assert.are.equal(edges, v3.as_edges(edges))
     end)
   end)
 

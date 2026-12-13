@@ -331,7 +331,7 @@ function M.list(account, opts)
     end,
     on_data = function(data)
       list_job = nil
-      build_and_render(v3.as_edges(data), acct, folder, sort, cli_qry, listing_win, my_gen, opts)
+      build_and_render(v3.thread_edges(data), acct, folder, sort, cli_qry, listing_win, my_gen, opts)
     end,
   })
 end
@@ -491,11 +491,11 @@ function M.mark_seen_optimistic(email_id)
     local row = all_display_rows[idx]
     local flags = row.env.flags or {}
     for _, f in ipairs(flags) do
-      if f == 'Seen' then
+      if type(f) == 'table' and f.iana == 'seen' then
         return
       end
     end
-    table.insert(flags, 'Seen')
+    table.insert(flags, { iana = 'seen', raw = '\\Seen' })
     row.env.flags = flags
   end
 

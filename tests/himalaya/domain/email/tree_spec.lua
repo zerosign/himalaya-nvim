@@ -108,12 +108,21 @@ describe('himalaya.domain.email.tree', function()
       assert.is_true(rows[1].is_last_child)
     end)
 
-    it('normalizes from string to table with name field', function()
+    it('normalizes v3 address arrays to single objects', function()
       local edges = {
-        { { id = '0' }, { id = '1', from = 'Alice Smith', subject = 'Test', date = '2024-01-01 10:00:00+00:00' }, 0 },
+        {
+          { id = '0' },
+          {
+            id = '1',
+            from = { { name = 'Alice', email = 'alice@x.y' } },
+            subject = 'Test',
+            date = '2024-01-01 10:00:00+00:00',
+          },
+          0,
+        },
       }
       local rows = tree.build(edges)
-      assert.are.same({ name = 'Alice Smith' }, rows[1].env.from)
+      assert.are.same({ name = 'Alice', addr = 'alice@x.y', email = 'alice@x.y' }, rows[1].env.from)
     end)
 
     it('assigns thread_idx to each row', function()

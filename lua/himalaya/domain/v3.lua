@@ -9,6 +9,26 @@
 --- server-side, and (c) builds the list/search command templates.
 local M = {}
 
+--- Remove vim.NIL entries recursively: v3 JSON emits explicit nulls for
+--- absent fields (null subject, null name, null hasAttachment...), which
+--- vim.json.decode turns into the truthy vim.NIL sentinel. `x or ''`
+--- fallbacks then silently yield the sentinel, corrupting widths and
+--- string ops downstream. Stripping at the decode boundary keeps every
+--- consumer's plain-Lua assumptions valid.
+function M.strip_nils(t)
+  if type(t) ~= 'table' then
+    return t
+  end
+  for k, v in pairs(t) do
+    if v == vim.NIL then
+      t[k] = nil
+    elseif type(v) == 'table' then
+      M.strip_nils(v)
+    end
+  end
+  return t
+end
+
 --- Unwrap a v3 listing response: returns (rows, meta).
 --- rows is a plain integer-keyed array; meta carries total/next_page/errors.
 --- Pass-through payloads (mocks, plain arrays) return as-is with meta = nil.
@@ -62,9 +82,6 @@ end
 --- Accepts the three shapes that reach renderers: a v3 array, a tree-
 --- normalized single object ({name, addr}), or a bare string.
 function M.addr_first(list)
-  if type(list) == 'string' then
-    return { name = list, email = list }
-  end
   local first = list
   if type(list) == 'table' and list[1] ~= nil and list.name == nil then
     first = list[1]
@@ -137,15 +154,6 @@ function M.thread_edges(envelopes)
     end
   end
   return edges
-end
-
---- Accept either a flat v3 envelope array or prebuilt edge tuples.
-function M.as_edges(data)
-  local first = data and data[1]
-  if type(first) == 'table' and first.id == nil and first[1] ~= nil and first[2] ~= nil then
-    return data
-  end
-  return M.thread_edges(data or {})
 end
 
 --- Client-side sort: v3 has no server-side order-by. date-desc is native,
