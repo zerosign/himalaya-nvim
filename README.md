@@ -124,7 +124,6 @@ require('himalaya').setup({
   -- Shell command for contact completion (omnifunc); %s = query
   complete_contact_cmd = nil,
 
-
   -- Prompt before destructive actions (delete, move)
   always_confirm = true,
 
@@ -177,7 +176,7 @@ require('himalaya').setup({
   reading_split = {
     threshold = 115,
     size = 0.6,
-    over = 'right',
+    over = 'below',
     under = 'below',
   },
 

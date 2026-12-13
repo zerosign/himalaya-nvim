@@ -1144,7 +1144,7 @@ describe('himalaya.domain.email (extended)', function()
       email.read()
       captured_plain.on_data('Subject: Test\n\nHello world\n')
 
-      -- defaults: over = 'right', size = 0.6
+      -- config pins over = 'right' in this test; fork default is 'below'
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
       local listing_col = vim.api.nvim_win_get_position(listing_win)[2]
