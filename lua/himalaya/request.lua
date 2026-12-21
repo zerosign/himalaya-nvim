@@ -71,6 +71,26 @@ function M._build_cmd(cmd_fmt, args, output_mode)
   return parts
 end
 
+local function extract_error_detail(stdout, stderr)
+  if stderr and stderr ~= '' then
+    local plain = stderr:gsub('\27%[[%d;]*m', '')
+    return plain:match('^%s*([^\n]+)') or plain
+  end
+  if stdout and stdout ~= '' then
+    local ok, decoded = pcall(vim.json.decode, stdout)
+    if ok and type(decoded) == 'table' and type(decoded.error) == 'string' and decoded.error ~= '' then
+      local detail = decoded.error
+      if type(decoded.sources) == 'table' and type(decoded.sources[1]) == 'string' and decoded.sources[1] ~= '' then
+        detail = detail .. ': ' .. decoded.sources[1]
+      end
+      return detail
+    end
+    local plain = stdout:gsub('\27%[[%d;]*m', '')
+    return plain:match('^%s*([^\n]+)')
+  end
+  return nil
+end
+
 local function on_exit(cmd, opts, parse_fn)
   return function(stdout, stderr, code)
     -- When the caller provides is_stale(), bail out before any work.
@@ -95,10 +115,9 @@ local function on_exit(cmd, opts, parse_fn)
     if code ~= 0 and code ~= 3 then
       if not opts.silent then
         local msg = string.format('%s [FAIL] (exit code %d)', opts.msg, code)
-        if stderr ~= '' then
-          -- Show only the first meaningful line to avoid dumping backtraces
-          local first_line = stderr:match('^[^\n]+') or stderr
-          msg = msg .. ': ' .. first_line
+        local detail = extract_error_detail(stdout, stderr)
+        if detail and detail ~= '' then
+          msg = msg .. ': ' .. detail
         end
         msg = msg .. '\ncmd: ' .. cmd_str
         log.err(msg)

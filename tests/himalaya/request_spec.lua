@@ -67,6 +67,27 @@ describe('himalaya.request', function()
       assert.is_true(errored)
     end)
 
+    it('surfaces v3 JSON error from stdout when stderr is empty', function()
+      local logged_msg
+      local log_mod = require('himalaya.log')
+      local orig_err = log_mod.err
+      log_mod.err = function(m)
+        logged_msg = m
+      end
+
+      request.json({
+        cmd = 'envelope list',
+        msg = 'Fetching INBOX envelopes',
+        on_data = function() end,
+      })
+      captured_on_exit('{"code":null,"error":"Cannot connect to IMAP","sources":["invalid credentials"]}', '', 1)
+      log_mod.err = orig_err
+
+      assert.is_truthy(logged_msg)
+      assert.is_truthy(logged_msg:find('Cannot connect to IMAP', 1, true))
+      assert.is_truthy(logged_msg:find('invalid credentials', 1, true))
+    end)
+
     it('calls on_error for invalid JSON', function()
       local errored = false
       request.json({
