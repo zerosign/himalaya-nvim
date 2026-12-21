@@ -35,6 +35,107 @@ local function append_signature(bufnr, sig)
   vim.api.nvim_buf_set_lines(bufnr, last + 1, last + 1, false, lines)
 end
 
+local COMPOSE_HEADERS = { 'To', 'Cc', 'Bcc', 'Subject' }
+
+--- Ensure To, Cc, Bcc, Subject exist in the header block (with trailing space on empty lines)
+--- so the user can fill targets directly without manually typing header names.
+--- @param content string
+--- @param prefill_to? string
+--- @return string
+function M._normalize_headers(content, prefill_to)
+  local normalized = (content or ''):gsub('\r\n', '\n'):gsub('\r', '')
+  local lines = vim.split(normalized, '\n', { plain = true })
+
+  local header_end = #lines
+  for i, l in ipairs(lines) do
+    if l == '' then
+      header_end = i - 1
+      break
+    end
+  end
+
+  local seen = {}
+  local out_headers = {}
+  local from_idx = 0
+  for i = 1, header_end do
+    local line = lines[i]
+    local k, v = line:match('^([%a][%a%-]*):%s*(.*)$')
+    if k then
+      local lk = k:lower()
+      seen[lk] = true
+      if lk == 'to' and prefill_to and prefill_to ~= '' and v == '' then
+        line = k .. ': ' .. prefill_to
+      elseif v == '' then
+        line = k .. ': '
+      end
+      if lk == 'from' then
+        from_idx = #out_headers + 1
+      end
+    end
+    out_headers[#out_headers + 1] = line
+  end
+
+  local missing = {}
+  for _, h in ipairs(COMPOSE_HEADERS) do
+    if not seen[h:lower()] then
+      if h == 'To' and prefill_to and prefill_to ~= '' then
+        missing[#missing + 1] = 'To: ' .. prefill_to
+      else
+        missing[#missing + 1] = h .. ': '
+      end
+    end
+  end
+
+  if #missing > 0 then
+    local insert_at = from_idx > 0 and (from_idx + 1) or (#out_headers + 1)
+    for idx, hline in ipairs(missing) do
+      table.insert(out_headers, insert_at + idx - 1, hline)
+    end
+  end
+
+  local result = {}
+  for _, l in ipairs(out_headers) do
+    result[#result + 1] = l
+  end
+  if header_end < #lines then
+    for i = header_end + 1, #lines do
+      result[#result + 1] = lines[i]
+    end
+  else
+    result[#result + 1] = ''
+  end
+  return table.concat(result, '\n')
+end
+
+--- Strip blank optional recipient headers (To/Cc/Bcc/Reply-To) before sending
+--- so unused template fields never cause MIME address parse errors.
+--- @param content string
+--- @return string
+function M._strip_empty_headers(content)
+  local lines = vim.split((content or ''):gsub('\r\n', '\n'), '\n', { plain = true })
+  local out = {}
+  local in_headers = true
+  for _, l in ipairs(lines) do
+    if in_headers and l == '' then
+      in_headers = false
+      out[#out + 1] = l
+    elseif
+      not (
+        in_headers
+        and (
+          l:match('^%s*[Tt][Oo]:%s*$')
+          or l:match('^%s*[Cc][Cc]:%s*$')
+          or l:match('^%s*[Bb][Cc][Cc]:%s*$')
+          or l:match('^%s*[Rr]eply%-[Tt]o:%s*$')
+        )
+      )
+    then
+      out[#out + 1] = l
+    end
+  end
+  return table.concat(out, '\n')
+end
+
 --- Internal: open a write/reply/forward buffer with template content.
 --- @param msg string buffer name suffix
 --- @param content string template content
@@ -42,7 +143,8 @@ end
 --- @param folder? string folder to stamp on buffer
 --- @param reply_id? string email ID being replied to
 --- @param mode? string compose mode ('write', 'reply', 'reply_all', 'forward')
-local function open_write_buffer(msg, content, account, folder, reply_id, mode)
+--- @param prefill_to? string optional recipient to prefill in To:
+local function open_write_buffer(msg, content, account, folder, reply_id, mode, prefill_to)
   local bufname = string.format('Himalaya/%s', msg)
   -- Prefer the reading window so the listing stays visible
   local reading_win = win.find_by_name('Himalaya/read email')
@@ -67,7 +169,10 @@ local function open_write_buffer(msg, content, account, folder, reply_id, mode)
   if reply_id then
     vim.b.himalaya_reply_id = reply_id
   end
-  set_buffer_content(content)
+  if mode then
+    vim.b.himalaya_compose_mode = mode
+  end
+  set_buffer_content(M._normalize_headers(content, prefill_to))
   local cfg = require('himalaya.config').get()
   local sig = cfg.signature
   if type(sig) == 'table' then
@@ -89,18 +194,19 @@ end
 
 --- Compose a new email. If template is provided, use it; otherwise fetch from CLI.
 --- @param template? string
-function M.write(template)
+--- @param to_addr? string optional recipient address(es) to prefill in To:
+function M.write(template, to_addr)
   local context = require('himalaya.state.context')
   local account, folder = context.resolve()
   if template then
-    open_write_buffer('edit', template, account, folder, nil, 'write')
+    open_write_buffer('edit', template, account, folder, nil, 'write', to_addr)
   else
     request.plain({
       cmd = 'message compose %s',
       args = { account_flag(account) },
       msg = 'Fetching new template',
       on_data = function(data)
-        open_write_buffer('write', data, account, folder, nil, 'write')
+        open_write_buffer('write', data, account, folder, nil, 'write', to_addr)
       end,
     })
   end
@@ -173,16 +279,27 @@ function M.send(bufnr)
 
   local account = vim.b[bufnr].himalaya_account or ''
   local folder = vim.b[bufnr].himalaya_folder or 'INBOX'
-  local content = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
+  local raw = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
+  local content = M._strip_empty_headers(raw)
   local reply_id = vim.b[bufnr].himalaya_reply_id
+
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    vim.b[bufnr].himalaya_sending = true
+  end
 
   request.plain({
     cmd = 'message send %s',
     args = { account_flag(account) },
     stdin = content,
     msg = 'Sending email',
+    on_error = function()
+      if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.b[bufnr].himalaya_sending = false
+      end
+    end,
     on_data = function()
       if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.b[bufnr].himalaya_sending = false
         vim.b[bufnr].himalaya_sent = true
         vim.bo[bufnr].modified = false
       end
@@ -211,7 +328,7 @@ end
 --- @param bufnr? number  buffer handle (defaults to current buffer)
 function M.process_draft(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if vim.b[bufnr].himalaya_sent then
+  if vim.b[bufnr].himalaya_sending or vim.b[bufnr].himalaya_sent then
     if vim.api.nvim_buf_is_valid(bufnr) then
       vim.b[bufnr].himalaya_sent = false
     end

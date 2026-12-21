@@ -135,6 +135,25 @@ describe('himalaya.domain.email.compose', function()
       compose.send()
       assert.are.equal(count_after_first, #request_calls)
     end)
+
+    it('skips draft prompt while send is in flight (:wq) and resets on error', function()
+      local scratch = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(scratch, 0, -1, false, { 'To: a@example.org', '', 'hi' })
+      compose.send(scratch)
+      assert.is_true(vim.b[scratch].himalaya_sending)
+
+      local prompted = false
+      vim.fn.input = function()
+        prompted = true
+        return 'q'
+      end
+      compose.process_draft(scratch)
+      assert.is_false(prompted)
+
+      request_calls[1].on_error()
+      assert.is_false(vim.b[scratch].himalaya_sending)
+      vim.api.nvim_buf_delete(scratch, { force = true })
+    end)
   end)
 
   describe('process_draft', function()
@@ -541,6 +560,38 @@ describe('himalaya.domain.email.compose (write/reply/forward)', function()
       compose.write('Template in reading win')
       assert.are.equal('himalaya-email-writing', vim.bo.filetype)
       track(vim.api.nvim_get_current_buf())
+    end)
+
+    it('adds To, Cc, Bcc, Subject headers and prefills recipient', function()
+      local normalized = compose._normalize_headers('From: me@example.org\n\nBody text', 'alice@example.org')
+      assert.are.same({
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Cc: ',
+        'Bcc: ',
+        'Subject: ',
+        '',
+        'Body text',
+      }, vim.split(normalized, '\n', { plain = true }))
+    end)
+
+    it('strips empty Cc and Bcc headers before sending', function()
+      local cleaned = compose._strip_empty_headers(table.concat({
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Cc: ',
+        'Bcc: ',
+        'Subject: Hi',
+        '',
+        'Body',
+      }, '\n'))
+      assert.are.same({
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Subject: Hi',
+        '',
+        'Body',
+      }, vim.split(cleaned, '\n', { plain = true }))
     end)
   end)
 end)

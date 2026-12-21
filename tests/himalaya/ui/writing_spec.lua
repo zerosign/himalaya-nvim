@@ -229,5 +229,43 @@ describe('himalaya.ui.writing', function()
       vim.api.nvim_exec_autocmds('CursorMovedI', { buffer = bufnr })
       assert.are.equal(6, vim.fn.col('.'))
     end)
+
+    it('places cursor at body on reply even when Cc and Bcc are empty', function()
+      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, {
+        'From: user@example.com',
+        'To: alice@example.com',
+        'Cc: ',
+        'Bcc: ',
+        'Subject: Re: Test',
+        '',
+        '',
+      })
+      vim.b[bufnr].himalaya_account = 'test'
+      vim.b[bufnr].himalaya_compose_mode = 'reply'
+      vim.api.nvim_buf_set_name(bufnr, 'Himalaya/reply-cc')
+      writing.setup(bufnr)
+      assert.are.equal(7, vim.fn.line('.'))
+    end)
+
+    it('navigates between header lines with <Tab> and <S-Tab>', function()
+      vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, {
+        'From: user@example.com',
+        'To: ',
+        'Cc: ',
+        'Bcc: ',
+        'Subject: ',
+        '',
+      })
+      vim.b[bufnr].himalaya_account = 'test'
+      vim.api.nvim_buf_set_name(bufnr, 'Himalaya/write-nav')
+      writing.setup(bufnr)
+
+      vim.cmd('stopinsert')
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<Tab>', true, false, true), 'mx', false)
+      assert.are.equal(3, vim.fn.line('.'))
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<Tab>', true, false, true), 'mx', false)
+      assert.are.equal(4, vim.fn.line('.'))
+    end)
   end)
 end)

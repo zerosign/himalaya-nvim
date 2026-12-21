@@ -52,9 +52,10 @@ function M.register_commands()
     email.delete(opts.line1, opts.line2)
   end, { nargs = '*', range = true })
 
-  vim.api.nvim_create_user_command('HimalayaWrite', function()
-    compose.write()
-  end, { nargs = 0 })
+  vim.api.nvim_create_user_command('HimalayaWrite', function(opts)
+    local to_addr = vim.trim(opts.args or '')
+    compose.write(nil, to_addr ~= '' and to_addr or nil)
+  end, { nargs = '*' })
 
   vim.api.nvim_create_user_command('HimalayaReply', function()
     compose.reply()

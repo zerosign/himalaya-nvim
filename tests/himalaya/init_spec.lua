@@ -391,6 +391,15 @@ describe('himalaya command callbacks', function()
     assert.are.equal('write', compose_calls[1][1])
   end)
 
+  it('HimalayaWrite forwards recipient argument when given', function()
+    local received_to
+    package.loaded['himalaya.domain.email.compose'].write = function(_, to_addr)
+      received_to = to_addr
+    end
+    vim.cmd('HimalayaWrite alice@example.org')
+    assert.are.equal('alice@example.org', received_to)
+  end)
+
   it('HimalayaReply calls compose.reply', function()
     vim.cmd('HimalayaReply')
     assert.are.equal(1, #compose_calls)
