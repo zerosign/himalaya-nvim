@@ -1354,6 +1354,20 @@ describe('himalaya.domain.email (extended)', function()
       captured_json.on_error()
       assert.is_true(restarted)
     end)
+
+    it('delegates to compose.edit_draft when reading inside a Drafts folder', function()
+      local edited_id
+      package.loaded['himalaya.domain.email.compose'].edit_draft = function(id)
+        edited_id = id
+      end
+      local buf = track(make_listing_buf({ 88 }))
+      vim.b[buf].himalaya_folder = 'Drafts'
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+      email.read()
+      assert.are.equal('88', edited_id)
+      assert.is_nil(captured_json)
+    end)
   end)
 
   describe('set_list_envelopes_query', function()

@@ -37,6 +37,7 @@ describe('himalaya', function()
       reply = function() end,
       reply_all = function() end,
       forward = function() end,
+      edit_draft = function() end,
     }
 
     package.loaded['himalaya.domain.folder'] = {
@@ -296,6 +297,9 @@ describe('himalaya command callbacks', function()
       forward = function()
         table.insert(compose_calls, { 'forward' })
       end,
+      edit_draft = function()
+        table.insert(compose_calls, { 'edit_draft' })
+      end,
     }
     package.loaded['himalaya.domain.folder'] = {
       select = function()
@@ -534,6 +538,7 @@ describe('himalaya filetype autocmd callbacks', function()
       reply = function() end,
       reply_all = function() end,
       forward = function() end,
+      edit_draft = function() end,
     }
     package.loaded['himalaya.domain.folder'] = {
       select = function() end,

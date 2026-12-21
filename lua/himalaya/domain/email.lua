@@ -625,6 +625,10 @@ function M.read()
   local listing_winid = vim.api.nvim_get_current_win()
   local context = require('himalaya.state.context')
   local account, folder = context.resolve()
+  if folder:lower():find('draft') then
+    require('himalaya.domain.email.compose').edit_draft(current_id)
+    return
+  end
   probe.cancel(function()
     plog('probe cancelled, starting fetch')
     request.json({

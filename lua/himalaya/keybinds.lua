@@ -118,6 +118,7 @@ function M.shared_listing_keybinds(bufnr)
 
   M.define(bufnr, {
     { 'n', 'gw', compose.write, 'email-write' },
+    { 'n', 'ge', compose.edit_draft, 'email-edit-draft' },
     { 'n', 'gr', compose.reply, 'email-reply' },
     { 'n', 'gR', compose.reply_all, 'email-reply-all' },
     { 'n', 'gf', compose.forward, 'email-forward' },

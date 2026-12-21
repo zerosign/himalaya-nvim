@@ -18,7 +18,9 @@ describe('himalaya.domain.email.compose', function()
       plain = function(opts)
         table.insert(request_calls, opts)
       end,
-      json = function() end,
+      json = function(opts)
+        table.insert(request_calls, opts)
+      end,
     }
     package.loaded['himalaya.log'] = {
       info = function() end,
@@ -181,7 +183,7 @@ describe('himalaya.domain.email.compose', function()
       compose.process_draft()
       assert.are.equal(1, #request_calls)
       assert.is_truthy(request_calls[1].cmd:find('message add'))
-      assert.is_truthy(request_calls[1].cmd:find('drafts'))
+      assert.are.equal('drafts', request_calls[1].args[2])
       assert.is_truthy(request_calls[1].stdin)
       assert.is_falsy(request_calls[1].cmd:find('<'))
     end)
@@ -201,10 +203,13 @@ describe('himalaya.domain.email.compose', function()
         return 'd'
       end
       compose.process_draft()
+      assert.are.equal(1, #request_calls)
+      request_calls[1].on_data({ id = 'draft-1', saved = true })
       local found = false
       for _, e in ipairs(draft_events) do
         if e.event == 'DraftSaved' then
           assert.are.equal('test-acct', e.data.account)
+          assert.are.equal('draft-1', e.data.id)
           found = true
         end
       end
@@ -244,10 +249,59 @@ describe('himalaya.domain.email.compose', function()
       compose.save_draft()
       assert.are.equal(1, #request_calls)
       assert.is_truthy(request_calls[1].cmd:find('message add'))
-      assert.is_truthy(request_calls[1].cmd:find('drafts'))
-      request_calls[1].on_data()
+      assert.are.equal('drafts', request_calls[1].args[2])
+      request_calls[1].on_data({ id = 'draft-1', saved = true })
       assert.is_false(vim.bo.modified)
       assert.is_true(vim.b.himalaya_draft_saved)
+      assert.are.equal('draft-1', vim.b.himalaya_draft_id)
+      assert.are.equal('drafts', vim.b.himalaya_draft_folder)
+    end)
+
+    it('replaces previous draft copy when saving again with a new id', function()
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'To: a@example.org', '', 'v1' })
+      vim.b[buf].himalaya_account = 'test-acct'
+      vim.b[buf].himalaya_draft_folder = 'Drafts'
+
+      compose.save_draft(buf)
+      assert.are.equal(1, #request_calls)
+      request_calls[1].on_data({ id = 'draft-1' })
+      assert.are.equal('draft-1', vim.b[buf].himalaya_draft_id)
+
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'To: a@example.org', '', 'v2' })
+      compose.save_draft(buf)
+      assert.are.equal(2, #request_calls)
+      request_calls[2].on_data({ id = 'draft-2' })
+
+      assert.are.equal('draft-2', vim.b[buf].himalaya_draft_id)
+      assert.are.equal(3, #request_calls)
+      assert.is_truthy(request_calls[3].cmd:find('message delete'))
+      assert.are.same({ '--account test-acct', 'Drafts', 'draft-1' }, request_calls[3].args)
+      assert.is_true(request_calls[3].silent)
+
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end)
+
+    it('deletes tracked draft after sending email', function()
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'To: a@example.org', 'Subject: Hi', '', 'Body' })
+      vim.b[buf].himalaya_account = 'test-acct'
+      vim.b[buf].himalaya_folder = 'INBOX'
+      vim.b[buf].himalaya_draft_id = 'draft-9'
+      vim.b[buf].himalaya_draft_folder = 'Drafts'
+
+      compose.send(buf)
+      assert.are.equal(1, #request_calls)
+      assert.is_truthy(request_calls[1].cmd:find('message send'))
+      request_calls[1].on_data()
+
+      assert.is_nil(vim.b[buf].himalaya_draft_id)
+      assert.are.equal(2, #request_calls)
+      assert.is_truthy(request_calls[2].cmd:find('message delete'))
+      assert.are.same({ '--account test-acct', 'Drafts', 'draft-9' }, request_calls[2].args)
+      assert.is_true(request_calls[2].silent)
+
+      vim.api.nvim_buf_delete(buf, { force = true })
     end)
   end)
 
@@ -355,7 +409,9 @@ describe('himalaya.domain.email.compose (write/reply/forward)', function()
       plain = function(opts)
         table.insert(request_calls, opts)
       end,
-      json = function() end,
+      json = function(opts)
+        table.insert(request_calls, opts)
+      end,
     }
     package.loaded['himalaya.log'] = {
       info = function() end,
@@ -635,6 +691,39 @@ describe('himalaya.domain.email.compose (write/reply/forward)', function()
         '',
         'Body',
       }, vim.split(cleaned, '\n', { plain = true }))
+    end)
+
+    it('reconstructs editable draft text and stamps draft metadata on edit_draft', function()
+      package.loaded['himalaya.state.context'].resolve = function()
+        return 'test-acct', 'Drafts'
+      end
+      package.loaded['himalaya.domain.email.compose'] = nil
+      compose = require('himalaya.domain.email.compose')
+      require('himalaya.config').setup({ signature = '--\nSig' })
+
+      compose.edit_draft('77')
+      assert.are.equal(1, #request_calls)
+      assert.is_truthy(request_calls[1].cmd:find('message read'))
+      assert.are.same({ '--account test-acct', 'Drafts', '77' }, request_calls[1].args)
+
+      request_calls[1].on_data({
+        headers = {
+          from = { { name = 'Me', addr = 'me@example.org' } },
+          to = { { addr = 'alice@example.org' } },
+          subject = 'Draft subject',
+        },
+        text = 'Work in progress',
+      })
+
+      local cur = vim.api.nvim_get_current_buf()
+      track(cur)
+      assert.are.equal('himalaya-email-writing', vim.bo[cur].filetype)
+      assert.are.equal('77', vim.b[cur].himalaya_draft_id)
+      assert.are.equal('Drafts', vim.b[cur].himalaya_draft_folder)
+      assert.is_true(vim.b[cur].himalaya_draft_saved)
+      local lines = vim.api.nvim_buf_get_lines(cur, 0, -1, false)
+      -- Draft mode must not duplicate signature
+      assert.are.equal('Work in progress', lines[#lines])
     end)
   end)
 end)

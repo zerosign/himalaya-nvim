@@ -173,13 +173,15 @@ local function open_write_buffer(msg, content, account, folder, reply_id, mode, 
     vim.b.himalaya_compose_mode = mode
   end
   set_buffer_content(M._normalize_headers(content, prefill_to))
-  local cfg = require('himalaya.config').get()
-  local sig = cfg.signature
-  if type(sig) == 'table' then
-    sig = sig[account]
-  end
-  if type(sig) == 'string' and sig ~= '' then
-    append_signature(vim.api.nvim_get_current_buf(), sig)
+  if mode ~= 'draft' then
+    local cfg = require('himalaya.config').get()
+    local sig = cfg.signature
+    if type(sig) == 'table' then
+      sig = sig[account]
+    end
+    if type(sig) == 'string' and sig ~= '' then
+      append_signature(vim.api.nvim_get_current_buf(), sig)
+    end
   end
   vim.bo.filetype = 'himalaya-email-writing'
   vim.bo.modified = false
@@ -279,7 +281,8 @@ local function parse_compose_summary(bufnr)
 end
 
 --- Save current buffer content as a draft in Himalaya Drafts (`:w`).
---- Skipped if the email was already sent.
+--- Tracks `himalaya_draft_id` across saves and replaces the previous draft copy
+--- so repeated `:w` saves never leave duplicates.
 --- @param bufnr? number  buffer handle (defaults to current buffer)
 function M.save_draft(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
@@ -288,21 +291,96 @@ function M.save_draft(bufnr)
   end
 
   local account = vim.b[bufnr].himalaya_account or ''
+  local draft_folder = vim.b[bufnr].himalaya_draft_folder or 'drafts'
+  local old_draft_id = vim.b[bufnr].himalaya_draft_id
   local raw = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
   local content = M._strip_empty_headers(raw)
 
-  request.plain({
-    cmd = 'message add %s -m drafts',
-    args = { account_flag(account) },
+  request.json({
+    cmd = 'message add %s -m %q -f draft -f seen',
+    args = { account_flag(account), draft_folder },
     stdin = content,
     msg = 'Saving draft',
-    on_data = function()
+    on_data = function(data)
+      local new_id = (type(data) == 'table' and data.id and data.id ~= vim.NIL and data.id ~= '') and tostring(data.id)
+        or nil
       if vim.api.nvim_buf_is_valid(bufnr) then
         vim.b[bufnr].himalaya_draft_saved = true
         vim.bo[bufnr].modified = false
+        if new_id then
+          vim.b[bufnr].himalaya_draft_id = new_id
+          vim.b[bufnr].himalaya_draft_folder = draft_folder
+        end
+      end
+      if new_id and old_draft_id and old_draft_id ~= '' and old_draft_id ~= new_id then
+        request.plain({
+          cmd = 'message delete %s -m %q %s',
+          args = { account_flag(account), draft_folder, old_draft_id },
+          silent = true,
+          msg = 'Removing previous draft copy',
+          on_data = function() end,
+        })
       end
       log.info('Draft saved')
-      require('himalaya.events').emit('DraftSaved', { account = account })
+      require('himalaya.events').emit('DraftSaved', { account = account, id = new_id })
+    end,
+  })
+end
+
+--- Build editable RFC 5322 text from a v3 `message read --json` payload.
+--- @param data table|string
+--- @return string
+function M._build_draft_text(data)
+  if type(data) ~= 'table' or type(data.headers) ~= 'table' then
+    return tostring(data or '')
+  end
+  local mv = require('himalaya.ui.message_view')
+  local h = data.headers
+  local lines = {}
+  local function add_hdr(name, val)
+    if val and val ~= '' then
+      lines[#lines + 1] = name .. ': ' .. val
+    end
+  end
+  add_hdr('From', mv.format_addrs(h.from))
+  add_hdr('To', mv.format_addrs(h.to))
+  add_hdr('Cc', mv.format_addrs(h.cc))
+  add_hdr('Bcc', mv.format_addrs(h.bcc))
+  add_hdr('Subject', (h.subject and h.subject ~= vim.NIL) and h.subject or '')
+  if type(h.inReplyTo) == 'table' and #h.inReplyTo > 0 then
+    lines[#lines + 1] = 'In-Reply-To: ' .. table.concat(h.inReplyTo, ' ')
+  end
+  if type(h.references) == 'table' and #h.references > 0 then
+    lines[#lines + 1] = 'References: ' .. table.concat(h.references, ' ')
+  end
+  lines[#lines + 1] = ''
+  local body = (type(data.text) == 'string' and data.text ~= vim.NIL) and data.text or ''
+  for _, l in ipairs(vim.split(body:gsub('\r\n', '\n'):gsub('\r', ''), '\n', { plain = true })) do
+    lines[#lines + 1] = l
+  end
+  return table.concat(lines, '\n')
+end
+
+--- Open an existing draft message in the compose buffer for editing (`ge` / `<CR>` in Drafts).
+--- @param id? string
+function M.edit_draft(id)
+  local context = require('himalaya.state.context')
+  local account, folder = context.resolve()
+  id = id or context_email_id()
+  if not id or id == '' then
+    return
+  end
+  request.json({
+    cmd = 'message read %s -m %q %s',
+    args = { account_flag(account), folder, id },
+    msg = string.format('Opening draft %s', id),
+    on_data = function(data)
+      local text = M._build_draft_text(data)
+      open_write_buffer(string.format('draft [%s]', id), text, account, folder, nil, 'draft')
+      local cur = vim.api.nvim_get_current_buf()
+      vim.b[cur].himalaya_draft_id = tostring(id)
+      vim.b[cur].himalaya_draft_folder = folder
+      vim.b[cur].himalaya_draft_saved = true
     end,
   })
 end
@@ -360,6 +438,8 @@ function M.send(bufnr, opts)
 
   local account = vim.b[bufnr].himalaya_account or ''
   local folder = vim.b[bufnr].himalaya_folder or 'INBOX'
+  local draft_id = vim.b[bufnr].himalaya_draft_id
+  local draft_folder = vim.b[bufnr].himalaya_draft_folder or 'drafts'
   local raw = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
   local content = M._strip_empty_headers(raw)
   local reply_id = vim.b[bufnr].himalaya_reply_id
@@ -382,6 +462,7 @@ function M.send(bufnr, opts)
       if vim.api.nvim_buf_is_valid(bufnr) then
         vim.b[bufnr].himalaya_sending = false
         vim.b[bufnr].himalaya_sent = true
+        vim.b[bufnr].himalaya_draft_id = nil
         vim.bo[bufnr].modified = false
       end
       log.info('Send [OK]')
@@ -390,6 +471,17 @@ function M.send(bufnr, opts)
         folder = folder,
         reply_id = reply_id,
       })
+
+      -- Clean up tracked draft once sent
+      if draft_id and draft_id ~= '' then
+        request.plain({
+          cmd = 'message delete %s -m %q %s',
+          args = { account_flag(account), draft_folder, draft_id },
+          silent = true,
+          msg = 'Deleting sent draft',
+          on_data = function() end,
+        })
+      end
 
       -- Add "answered" flag only for replies
       if reply_id and reply_id ~= '' then
@@ -426,28 +518,13 @@ function M.process_draft(bufnr)
     return
   end
   local ok, err = pcall(function()
-    local account = vim.b[bufnr].himalaya_account or ''
-
     while true do
       local choice = vim.fn.input('(d)raft, (q)uit or (c)ancel? ')
       choice = choice:lower():sub(1, 1)
       vim.cmd('redraw | echo')
 
       if choice == 'd' then
-        local content = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
-        -- "drafts" is a well-known folder alias resolved by the himalaya CLI
-        -- (case-insensitive, "draft" also works).  The core library maps it to
-        -- FolderKind::Drafts which each backend resolves to the real folder name
-        -- (e.g. "Drafts", "INBOX.Drafts", "[Gmail]/Drafts") using IMAP
-        -- special-use attributes or user-configured folder.aliases in the
-        -- himalaya TOML config.  No need to make this configurable in the plugin.
-        request.plain({
-          cmd = 'message add %s -m drafts',
-          args = { account_flag(account) },
-          stdin = content,
-          msg = 'Saving draft',
-        })
-        require('himalaya.events').emit('DraftSaved', { account = account })
+        M.save_draft(bufnr)
         return
       elseif choice == 'q' or choice == '' then
         return

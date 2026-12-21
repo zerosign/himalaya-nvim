@@ -77,6 +77,7 @@ describe('himalaya.ui.thread_listing', function()
       reply = function() end,
       reply_all = function() end,
       forward = function() end,
+      edit_draft = function() end,
     }
     package.loaded['himalaya.config'] = {
       get = function()

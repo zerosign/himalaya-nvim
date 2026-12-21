@@ -215,6 +215,8 @@ function M.json(opts)
       text = table.concat(lines, '\n', body_start),
       parts = {},
     }
+  elseif cmd:match('^message add') then
+    result = { id = 'draft-1', saved = true, sent = false, queued = false, errors = {} }
   else
     result = {}
   end

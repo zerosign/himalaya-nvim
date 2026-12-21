@@ -168,6 +168,7 @@ describe('himalaya.keybinds', function()
         reply = function() end,
         reply_all = function() end,
         forward = function() end,
+        edit_draft = function() end,
       }
       package.loaded['himalaya.domain.email'] = {
         refresh = function() end,
@@ -200,6 +201,7 @@ describe('himalaya.keybinds', function()
         'gr',
         'gR',
         'gf',
+        'ge',
         'ga',
         ']a',
         '[a',

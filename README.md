@@ -311,7 +311,8 @@ The search popup (`g/`) provides structured per-field input:
 
 In the compose buffer:
 
-- `:w` saves the email to Drafts
+- `:w` saves the email to Drafts (tracking its draft ID so subsequent `:w` updates replace the old copy instead of duplicating, and sending deletes the draft)
+- `<CR>` on a draft in `Drafts` (or `ge`) opens the draft for editing
 - `<C-s>` (insert/normal) or `gs` / `:HimalayaSend` opens a confirmation popup and sends
 - Closing an unsaved buffer prompts `(d)raft, (q)uit or (c)ancel?`
 - `<Tab>` / `<S-Tab>` jumps between `To:` / `Cc:` / `Bcc:` / `Subject:` / body
