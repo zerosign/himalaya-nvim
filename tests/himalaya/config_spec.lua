@@ -19,6 +19,8 @@ describe('himalaya.config', function()
     assert.are.equal('R', c.flags.answered)
     assert.are.equal('@', c.flags.attachment)
     assert.are.equal('FLGS', c.flags.header)
+    assert.are.equal(true, c.compose.markdown_html)
+    assert.are.equal(true, c.compose.markdown_editor)
   end)
 
   it('deep merges user overrides', function()

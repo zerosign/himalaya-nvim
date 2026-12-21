@@ -172,6 +172,8 @@ local function open_write_buffer(msg, content, account, folder, reply_id, mode, 
   if mode then
     vim.b.himalaya_compose_mode = mode
   end
+  local cfg_compose = (require('himalaya.config').get().compose or {})
+  vim.b.himalaya_compose_markdown = cfg_compose.markdown_html ~= false
   set_buffer_content(M._normalize_headers(content, prefill_to))
   if mode ~= 'draft' then
     local cfg = require('himalaya.config').get()
@@ -385,6 +387,334 @@ function M.edit_draft(id)
   })
 end
 
+--- Check whether Markdown -> multipart/alternative compilation is enabled for a compose buffer.
+--- @param bufnr? number
+--- @return boolean
+function M.is_markdown_enabled(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    local buf_val = vim.b[bufnr].himalaya_compose_markdown
+    if type(buf_val) == 'boolean' then
+      return buf_val
+    end
+  end
+  local cfg = require('himalaya.config').get()
+  return (cfg.compose or {}).markdown_html ~= false
+end
+
+--- Toggle Markdown -> HTML multipart compilation on/off for the compose buffer.
+--- @param bufnr? number
+function M.toggle_markdown(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local next_val = not M.is_markdown_enabled(bufnr)
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    vim.b[bufnr].himalaya_compose_markdown = next_val
+  end
+  local md = require('himalaya.domain.email.markdown')
+  if next_val and not md.has_pandoc() then
+    log.warn('pandoc not found; outgoing mail will fall back to plain text')
+  elseif next_val then
+    log.info('Compose format: Markdown -> multipart/alternative HTML')
+  else
+    log.info('Compose format: plain text')
+  end
+  local ok_w, writing = pcall(require, 'himalaya.ui.writing')
+  if ok_w then
+    if writing.apply_filetype then
+      writing.apply_filetype(bufnr)
+    end
+    if writing.update_winbar then
+      writing.update_winbar(bufnr)
+    end
+  end
+end
+
+--- Split a raw RFC 5322 string at the first blank line into header lines and body.
+--- @param content string
+--- @return string[] header_lines
+--- @return string body
+function M._split_message(content)
+  local normalized = (content or ''):gsub('\r\n', '\n')
+  local lines = vim.split(normalized, '\n', { plain = true })
+  for i, l in ipairs(lines) do
+    if l == '' then
+      local headers = {}
+      for h = 1, i - 1 do
+        headers[#headers + 1] = lines[h]
+      end
+      local body = table.concat(lines, '\n', i + 1)
+      return headers, body
+    end
+  end
+  return lines, ''
+end
+
+--- Base64-encode a string and wrap at 76 characters per RFC 2045.
+--- @param text string
+--- @return string
+function M._chunk_base64(text)
+  local encoded = vim.base64.encode(text or '')
+  local chunks = {}
+  for i = 1, #encoded, 76 do
+    chunks[#chunks + 1] = encoded:sub(i, i + 75)
+  end
+  return table.concat(chunks, '\n')
+end
+
+--- Build a MIME multipart/alternative message carrying text/plain and text/html parts.
+--- Filters any existing top-level Content-Type/Content-Transfer-Encoding/MIME-Version headers.
+--- @param header_lines string[]
+--- @param plain_body string
+--- @param html_body string
+--- @param boundary? string
+--- @return string
+function M._build_multipart_alternative(header_lines, plain_body, html_body, boundary)
+  local bnd = boundary or string.format('=_himalaya_%d_%d', vim.uv.hrtime(), vim.fn.getpid())
+  local out = {}
+  for _, h in ipairs(header_lines) do
+    local key = h:match('^([%a][%a%-]*):')
+    local lkey = key and key:lower() or ''
+    if lkey ~= 'content-type' and lkey ~= 'content-transfer-encoding' and lkey ~= 'mime-version' then
+      out[#out + 1] = h
+    end
+  end
+  out[#out + 1] = 'MIME-Version: 1.0'
+  out[#out + 1] = string.format('Content-Type: multipart/alternative; boundary="%s"', bnd)
+  out[#out + 1] = ''
+  out[#out + 1] = '--' .. bnd
+  out[#out + 1] = 'Content-Type: text/plain; charset=utf-8'
+  out[#out + 1] = 'Content-Transfer-Encoding: base64'
+  out[#out + 1] = ''
+  out[#out + 1] = M._chunk_base64(plain_body)
+  out[#out + 1] = ''
+  out[#out + 1] = '--' .. bnd
+  out[#out + 1] = 'Content-Type: text/html; charset=utf-8'
+  out[#out + 1] = 'Content-Transfer-Encoding: base64'
+  out[#out + 1] = ''
+  out[#out + 1] = M._chunk_base64(html_body)
+  out[#out + 1] = ''
+  out[#out + 1] = '--' .. bnd .. '--'
+  out[#out + 1] = ''
+  return table.concat(out, '\n')
+end
+
+--- Prepare outgoing message payload for `message send`.
+--- Compiles Markdown body via pandoc into multipart/alternative when enabled, pandoc is
+--- available, and the message doesn't already carry a custom MIME Content-Type.
+--- @param bufnr number
+--- @param content string
+--- @return string payload
+--- @return string format 'multipart/alternative'|'plain'|'custom'
+function M._prepare_send_payload(bufnr, content)
+  if not M.is_markdown_enabled(bufnr) then
+    return content, 'plain'
+  end
+  local header_lines, body = M._split_message(content)
+  if body:match('^%s*$') then
+    return content, 'plain'
+  end
+  for _, h in ipairs(header_lines) do
+    local key, val = h:match('^([%a][%a%-]*):%s*(.*)$')
+    local lkey = key and key:lower() or ''
+    if lkey == 'mime-version' then
+      return content, 'custom'
+    end
+    if lkey == 'content-type' and not val:lower():match('^text/plain') then
+      return content, 'custom'
+    end
+  end
+  local md = require('himalaya.domain.email.markdown')
+  if not md.has_pandoc() then
+    return content, 'plain'
+  end
+  local html = md.to_html(body)
+  if not html then
+    return content, 'plain'
+  end
+  return M._build_multipart_alternative(header_lines, body, html), 'multipart/alternative'
+end
+
+local function extract_header_map(header_lines)
+  local map = {}
+  for _, h in ipairs(header_lines) do
+    local k, v = h:match('^([%a][%a%-]*):%s*(.*)$')
+    if k and v ~= '' then
+      map[k:lower()] = v
+    end
+  end
+  return map
+end
+
+--- Open a read-only preview split of the compose buffer as it will look after compilation.
+--- Shows rendered Markdown (via render-markdown.nvim when filetype=markdown) by default,
+--- with `gh` toggling raw compiled HTML and `<C-s>`/`gs` opening send confirmation.
+--- @param bufnr? number
+function M.preview(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+
+  local account = vim.b[bufnr].himalaya_account or ''
+  local raw = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
+  local content = M._strip_empty_headers(raw)
+  local header_lines, body = M._split_message(content)
+  local hdrs = extract_header_map(header_lines)
+
+  local md = require('himalaya.domain.email.markdown')
+  local is_md = M.is_markdown_enabled(bufnr) and not body:match('^%s*$') and md.has_pandoc()
+  local html = is_md and md.to_html(body) or nil
+  local rendered_body = body
+  if html then
+    rendered_body = (md.from_html_sync and md.from_html_sync(html)) or body
+  end
+  local fmt_label = html and 'multipart/alternative (text/plain + text/html)' or 'text/plain'
+
+  local mv = require('himalaya.ui.message_view')
+  local ref_win = win.find_by_bufnr and win.find_by_bufnr(bufnr) or vim.api.nvim_get_current_win()
+  local win_w = (ref_win and vim.api.nvim_win_is_valid(ref_win)) and vim.api.nvim_win_get_width(ref_win) or 80
+  local header_rows, spans, sep_row = mv.build_header_block({
+    from = hdrs.from,
+    to = hdrs.to,
+    cc = hdrs.cc,
+    bcc = hdrs.bcc,
+    subject = hdrs.subject or '(no subject)',
+    format = fmt_label,
+  }, math.max(40, win_w - 4))
+
+  local clean_body = mv.clean_body_lines(rendered_body)
+  local md_lines = {}
+  for _, l in ipairs(header_rows) do
+    md_lines[#md_lines + 1] = l
+  end
+  if #clean_body == 0 then
+    md_lines[#md_lines + 1] = '(empty body)'
+  else
+    for _, l in ipairs(clean_body) do
+      md_lines[#md_lines + 1] = l
+    end
+  end
+
+  local html_lines = nil
+  if html then
+    html_lines = {}
+    for _, l in ipairs(header_rows) do
+      html_lines[#html_lines + 1] = l
+    end
+    for _, l in ipairs(vim.split(html:gsub('\r\n', '\n'), '\n', { plain = true })) do
+      html_lines[#html_lines + 1] = l
+    end
+  end
+
+  local pwin = win.find_by_name and win.find_by_name('Himalaya/preview') or nil
+  local pbuf
+  if pwin and vim.api.nvim_win_is_valid(pwin) then
+    pbuf = vim.api.nvim_win_get_buf(pwin)
+    vim.api.nvim_set_current_win(pwin)
+  else
+    local existing = vim.fn.bufnr('Himalaya/preview')
+    pbuf = existing ~= -1 and existing or vim.api.nvim_create_buf(false, true)
+    if existing == -1 then
+      vim.api.nvim_buf_set_name(pbuf, 'Himalaya/preview')
+    end
+    win.open_split(pbuf, ref_win)
+    pwin = vim.api.nvim_get_current_win()
+  end
+
+  vim.bo[pbuf].buftype = 'nofile'
+  vim.bo[pbuf].bufhidden = 'wipe'
+  vim.bo[pbuf].modifiable = true
+  vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, md_lines)
+  vim.bo[pbuf].filetype = html and 'markdown' or 'mail'
+  vim.bo[pbuf].modifiable = false
+  vim.bo[pbuf].modified = false
+
+  vim.b[pbuf].himalaya_preview_source = bufnr
+  vim.b[pbuf].himalaya_preview_html = html
+  vim.b[pbuf].himalaya_preview_html_lines = html_lines
+  vim.b[pbuf].himalaya_preview_md_lines = md_lines
+  vim.b[pbuf].himalaya_preview_mode = 'rendered'
+  vim.b[pbuf].himalaya_header_spans = spans
+  vim.b[pbuf].himalaya_header_sep_row = sep_row
+
+  local ok_read, reading = pcall(require, 'himalaya.ui.reading')
+  if ok_read and reading.apply_win_options and pwin and vim.api.nvim_win_is_valid(pwin) then
+    reading.apply_win_options(pwin)
+  end
+  mv.apply_highlights(pbuf, spans, sep_row)
+
+  local function set_preview_winbar(mode_name)
+    if not (pwin and vim.api.nvim_win_is_valid(pwin)) then
+      return
+    end
+    local hint = html and 'q close | gh html | <C-s>/gs send' or 'q close | <C-s>/gs send'
+    local label = string.format('  [%s] preview [%s]  [%s]', account, mode_name, hint)
+    vim.wo[pwin].winbar = '%#HimalayaHead#' .. label:gsub('%%', '%%%%')
+  end
+  set_preview_winbar(html and 'md->html' or 'plain')
+
+  local function close_preview()
+    local cur_win = vim.api.nvim_get_current_win()
+    if #vim.api.nvim_tabpage_list_wins(0) > 1 then
+      pcall(vim.api.nvim_win_close, cur_win, true)
+    elseif vim.api.nvim_buf_is_valid(bufnr) then
+      vim.api.nvim_win_set_buf(cur_win, bufnr)
+    end
+  end
+
+  local keybinds = require('himalaya.keybinds')
+  keybinds.define(pbuf, {
+    { 'n', 'q', close_preview, 'preview-close' },
+    { 'n', '<Esc>', close_preview, 'preview-close-esc' },
+    {
+      'n',
+      'gh',
+      function()
+        if not vim.b[pbuf].himalaya_preview_html_lines then
+          log.info('Plain-text mode: no HTML part generated (press gm in compose buffer to enable)')
+          return
+        end
+        local show_raw = vim.b[pbuf].himalaya_preview_mode ~= 'html'
+        vim.b[pbuf].himalaya_preview_mode = show_raw and 'html' or 'rendered'
+        local next_lines = show_raw and vim.b[pbuf].himalaya_preview_html_lines or vim.b[pbuf].himalaya_preview_md_lines
+        vim.bo[pbuf].modifiable = true
+        vim.api.nvim_buf_set_lines(pbuf, 0, -1, false, next_lines)
+        vim.bo[pbuf].filetype = show_raw and 'html' or 'markdown'
+        vim.bo[pbuf].modifiable = false
+        vim.bo[pbuf].modified = false
+        if ok_read and reading.apply_win_options and pwin and vim.api.nvim_win_is_valid(pwin) then
+          reading.apply_win_options(pwin)
+        end
+        mv.apply_highlights(pbuf, vim.b[pbuf].himalaya_header_spans, vim.b[pbuf].himalaya_header_sep_row)
+        set_preview_winbar(show_raw and 'raw html' or 'md->html')
+      end,
+      'preview-toggle-html',
+    },
+    {
+      'n',
+      '<C-s>',
+      function()
+        close_preview()
+        if vim.api.nvim_buf_is_valid(bufnr) then
+          M.confirm_send(bufnr)
+        end
+      end,
+      'preview-send',
+    },
+    {
+      'n',
+      'gs',
+      function()
+        close_preview()
+        if vim.api.nvim_buf_is_valid(bufnr) then
+          M.confirm_send(bufnr)
+        end
+      end,
+      'preview-send-gs',
+    },
+  })
+end
+
 --- Prompt with a confirmation popup before sending the compose buffer.
 --- @param bufnr? number  buffer handle (defaults to current buffer)
 function M.confirm_send(bufnr)
@@ -412,13 +742,17 @@ function M.confirm_send(bufnr)
 
   local target_str = table.concat(targets, ', ')
   local subj_str = summary.subject ~= '' and summary.subject or '(no subject)'
-  local prompt = string.format('Send to %s — "%s"?', target_str, subj_str)
+  local md_ok = M.is_markdown_enabled(bufnr) and require('himalaya.domain.email.markdown').has_pandoc()
+  local mode_tag = md_ok and ' [md->html]' or ' [plain]'
+  local prompt = string.format('Send%s to %s — "%s"?', mode_tag, target_str, subj_str)
 
-  vim.ui.select({ 'Send email', 'Save as draft', 'Cancel' }, {
+  vim.ui.select({ 'Send email', 'Preview', 'Save as draft', 'Cancel' }, {
     prompt = prompt,
   }, function(choice)
     if choice == 'Send email' then
       M.send(bufnr, { close_after = true })
+    elseif choice == 'Preview' then
+      M.preview(bufnr)
     elseif choice == 'Save as draft' then
       M.save_draft(bufnr)
     end
@@ -442,6 +776,7 @@ function M.send(bufnr, opts)
   local draft_folder = vim.b[bufnr].himalaya_draft_folder or 'drafts'
   local raw = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
   local content = M._strip_empty_headers(raw)
+  local payload = M._prepare_send_payload(bufnr, content)
   local reply_id = vim.b[bufnr].himalaya_reply_id
 
   if vim.api.nvim_buf_is_valid(bufnr) then
@@ -451,7 +786,7 @@ function M.send(bufnr, opts)
   request.plain({
     cmd = 'message send %s',
     args = { account_flag(account) },
-    stdin = content,
+    stdin = payload,
     msg = 'Sending email',
     on_error = function()
       if vim.api.nvim_buf_is_valid(bufnr) then

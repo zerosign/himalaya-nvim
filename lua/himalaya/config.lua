@@ -84,6 +84,18 @@ local defaults = {
     binary = 'pandoc',
   },
 
+  -- Outgoing compose formatting:
+  --   markdown_html: compile Markdown compose bodies via pandoc into a
+  --     multipart/alternative (text/plain + text/html) email on send so Gmail
+  --     and rich-text clients render formatting cleanly while keeping drafts
+  --     editable as Markdown (gm in compose buffer toggles per message).
+  --   markdown_editor: use filetype=markdown in the compose buffer while
+  --     markdown mode is active so render-markdown.nvim renders live previews.
+  compose = {
+    markdown_html = true,
+    markdown_editor = true,
+  },
+
   -- Enable mock mode (no CLI binary or email account needed)
   mock = false,
 }

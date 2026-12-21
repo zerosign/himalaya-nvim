@@ -117,9 +117,11 @@ local HEADER_LABELS = {
   { key = 'from', label = 'From:', hl = 'HimalayaSender' },
   { key = 'to', label = 'To:', hl = 'Normal' },
   { key = 'cc', label = 'Cc:', hl = 'Normal' },
+  { key = 'bcc', label = 'Bcc:', hl = 'Normal' },
   { key = 'date', label = 'Date:', hl = 'HimalayaDate' },
   { key = 'subject', label = 'Subject:', hl = 'HimalayaSubject' },
   { key = 'files', label = 'Files:', hl = 'HimalayaAttachment' },
+  { key = 'format', label = 'Format:', hl = 'HimalayaDate' },
 }
 
 local function build_header_block(values, divider_width)
@@ -152,6 +154,8 @@ local function build_header_block(values, divider_width)
 
   return rows, spans, sep_row
 end
+
+M.build_header_block = build_header_block
 
 --- Parse plain-text email output (used for fallback/tests) into header values + body.
 local function parse_plain(raw)

@@ -4,6 +4,62 @@ local win = require('himalaya.ui.win')
 
 local M = {}
 
+local hdr_ns = vim.api.nvim_create_namespace('himalaya_write_headers')
+
+--- Highlight header field labels (`From:`, `To:`, etc.) cleanly even when filetype=markdown.
+--- @param bufnr number
+local function highlight_headers(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  vim.api.nvim_buf_clear_namespace(bufnr, hdr_ns, 0, -1)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  for i, line in ipairs(lines) do
+    if line == '' then
+      break
+    end
+    local _, label_end = line:find('^([%a][%a%-]*):')
+    if label_end then
+      vim.api.nvim_buf_set_extmark(bufnr, hdr_ns, i - 1, 0, {
+        end_col = label_end,
+        hl_group = 'Title',
+        priority = 120,
+      })
+    end
+  end
+end
+
+--- Apply window options appropriate for the compose buffer.
+--- @param bufnr number
+local function apply_win_options(bufnr)
+  vim.api.nvim_buf_call(bufnr, function()
+    vim.wo.foldmethod = 'expr'
+    vim.wo.foldexpr = "v:lua.require'himalaya.domain.email.thread'.foldexpr(v:lnum)"
+    vim.wo.wrap = true
+    vim.wo.linebreak = true
+    vim.wo.number = false
+    vim.wo.relativenumber = false
+    vim.wo.signcolumn = 'no'
+    vim.wo.colorcolumn = ''
+    vim.opt_local.startofline = true
+  end)
+end
+
+--- Apply `markdown` (when markdown compose editor mode is active) or `mail` filetype,
+--- then restore compose window options and header highlights.
+--- @param bufnr number
+function M.apply_filetype(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  local cfg_compose = config.get().compose or {}
+  local md_editor = cfg_compose.markdown_editor ~= false
+  local md_active = compose.is_markdown_enabled and compose.is_markdown_enabled(bufnr)
+  vim.bo[bufnr].filetype = (md_editor and md_active) and 'markdown' or 'mail'
+  apply_win_options(bufnr)
+  highlight_headers(bufnr)
+end
+
 --- Scan buffer to find header region and compute label widths.
 --- Returns a table mapping 0-based line index to label byte width (up to ": ").
 --- Header region ends at the first blank line.
@@ -27,22 +83,44 @@ local function scan_headers(bufnr)
   return label_widths, body_line
 end
 
+--- Update the compose window winbar to reflect account, mode, and Markdown/plain send format.
+--- @param bufnr number
+function M.update_winbar(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  local account = vim.b[bufnr].himalaya_account or ''
+  local bufname = vim.api.nvim_buf_get_name(bufnr)
+  local kind = 'compose'
+  if bufname:find('reply') then
+    kind = 'reply'
+  elseif bufname:find('forward') then
+    kind = 'forward'
+  elseif bufname:find('draft') then
+    kind = 'draft'
+  end
+  local fmt = 'plain'
+  local ok_md, md = pcall(require, 'himalaya.domain.email.markdown')
+  local md_enabled = compose.is_markdown_enabled and compose.is_markdown_enabled(bufnr)
+  if md_enabled and ok_md and md.has_pandoc and md.has_pandoc() then
+    fmt = 'md->html'
+  end
+  local label = string.format(
+    '  [%s] %s [%s]  [:w draft | gp preview | <C-s>/gs send | gm format | <Tab> next]',
+    account,
+    kind,
+    fmt
+  )
+  local winid = win.find_by_bufnr and win.find_by_bufnr(bufnr) or nil
+  if winid then
+    vim.wo[winid].winbar = '%#HimalayaHead#' .. label:gsub('%%', '%%%%')
+  end
+end
+
 --- Set up the writing buffer: options, completefunc, and autocmds.
 --- @param bufnr number
 function M.setup(bufnr)
-  vim.bo[bufnr].filetype = 'mail'
-
-  vim.api.nvim_buf_call(bufnr, function()
-    vim.wo.foldmethod = 'expr'
-    vim.wo.foldexpr = "v:lua.require'himalaya.domain.email.thread'.foldexpr(v:lnum)"
-    vim.wo.wrap = true
-    vim.wo.linebreak = true
-    vim.wo.number = false
-    vim.wo.relativenumber = false
-    vim.wo.signcolumn = 'no'
-    vim.wo.colorcolumn = ''
-    vim.opt_local.startofline = true
-  end)
+  M.apply_filetype(bufnr)
 
   local cfg = config.get()
   if cfg.complete_contact_cmd then
@@ -53,6 +131,14 @@ function M.setup(bufnr)
   local label_widths, body_line = scan_headers(bufnr)
 
   local group = vim.api.nvim_create_augroup('himalaya_write_' .. bufnr, { clear = true })
+
+  vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
+    group = group,
+    buffer = bufnr,
+    callback = function()
+      highlight_headers(bufnr)
+    end,
+  })
 
   vim.api.nvim_create_autocmd('CursorMovedI', {
     group = group,
@@ -195,22 +281,26 @@ function M.setup(bufnr)
       end,
       'email-send-normal',
     },
+    {
+      'n',
+      'gm',
+      function()
+        compose.toggle_markdown(bufnr)
+      end,
+      'email-toggle-markdown-compose',
+    },
+    {
+      'n',
+      'gp',
+      function()
+        compose.preview(bufnr)
+      end,
+      'email-preview',
+    },
     { 'n', '?', keybinds.show_help, 'help' },
   })
 
-  local account = vim.b[bufnr].himalaya_account or ''
-  local bufname = vim.api.nvim_buf_get_name(bufnr)
-  local kind = 'compose'
-  if bufname:find('reply') then
-    kind = 'reply'
-  elseif bufname:find('forward') then
-    kind = 'forward'
-  end
-  local label = string.format('  [%s] %s  [:w draft | <C-s>/gs send | <Tab> next]', account, kind)
-  local winid = win.find_by_bufnr(bufnr)
-  if winid then
-    vim.wo[winid].winbar = '%#HimalayaHead#' .. label:gsub('%%', '%%%%')
-  end
+  M.update_winbar(bufnr)
 end
 
 return M

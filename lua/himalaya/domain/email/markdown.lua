@@ -19,9 +19,21 @@ local function md_cfg()
   return require('himalaya.config').get().html_markdown or {}
 end
 
+--- Configured pandoc binary name/path.
+--- @return string
+function M.binary()
+  return md_cfg().binary or 'pandoc'
+end
+
+--- Check whether the configured pandoc binary is executable.
+--- @return boolean
+function M.has_pandoc()
+  return vim.fn.executable(M.binary()) == 1
+end
+
 function M.available()
   local c = md_cfg()
-  return c.enabled ~= false and vim.fn.executable(c.binary or 'pandoc') == 1
+  return c.enabled ~= false and M.has_pandoc()
 end
 
 --- Cheap HTML sniff: doctype/root tags up front, or >=3 opening tags
@@ -50,9 +62,8 @@ end
 --- @param html string
 --- @param on_done fun(markdown: string|nil)
 function M.convert(html, on_done)
-  local c = md_cfg()
   vim.system({
-    c.binary or 'pandoc',
+    M.binary(),
     '-f',
     'html-native',
     '-t',
@@ -63,6 +74,87 @@ function M.convert(html, on_done)
       on_done(result.code == 0 and result.stdout or nil)
     end)
   end)
+end
+
+local EMAIL_HTML_CSS = table.concat({
+  'body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; color: #222; }',
+  'pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; background: #f6f8fa; border-radius: 3px; }',
+  'pre { padding: 10px 12px; overflow-x: auto; }',
+  'code { padding: 1px 4px; }',
+  'pre code { padding: 0; background: none; }',
+  'blockquote { margin: 0.6em 0; padding-left: 12px; border-left: 3px solid #d0d7de; color: #57606a; }',
+  'table { border-collapse: collapse; margin: 0.6em 0; }',
+  'th, td { border: 1px solid #d0d7de; padding: 6px 10px; text-align: left; }',
+}, '\n')
+
+--- Wrap an HTML fragment in a minimal email-safe HTML document for Gmail/HTML clients.
+--- @param fragment string
+--- @return string
+function M.wrap_email_html(fragment)
+  local body = (fragment or ''):gsub('\r\n', '\n'):gsub('%s+$', '')
+  return table.concat({
+    '<!DOCTYPE html>',
+    '<html>',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<style>',
+    EMAIL_HTML_CSS,
+    '</style>',
+    '</head>',
+    '<body>',
+    body,
+    '</body>',
+    '</html>',
+    '',
+  }, '\n')
+end
+
+--- Synchronously convert Markdown (GFM) into a styled email HTML document via pandoc.
+--- Returns nil when pandoc is unavailable, conversion fails, or input is blank.
+--- @param md string
+--- @return string|nil
+function M.to_html(md)
+  if type(md) ~= 'string' or md:match('^%s*$') or not M.has_pandoc() then
+    return nil
+  end
+  local result = vim
+    .system({
+      M.binary(),
+      '-f',
+      'gfm',
+      '-t',
+      'html',
+      '--wrap=none',
+    }, { text = true, stdin = md })
+    :wait()
+  if result.code ~= 0 or not result.stdout or result.stdout == '' then
+    return nil
+  end
+  return M.wrap_email_html(result.stdout)
+end
+
+--- Synchronously convert an HTML email document back into GFM Markdown via pandoc.
+--- Used by pre-send preview so Neovim's Markdown renderer displays the compiled result.
+--- @param html string
+--- @return string|nil
+function M.from_html_sync(html)
+  if type(html) ~= 'string' or html:match('^%s*$') or not M.has_pandoc() then
+    return nil
+  end
+  local result = vim
+    .system({
+      M.binary(),
+      '-f',
+      'html-native',
+      '-t',
+      'gfm-raw_html',
+      '--wrap=none',
+    }, { text = true, stdin = html })
+    :wait()
+  if result.code ~= 0 or not result.stdout then
+    return nil
+  end
+  return result.stdout
 end
 
 --- Split a reading buffer into (header_end_line, body_start_line):

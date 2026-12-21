@@ -322,7 +322,7 @@ describe('himalaya.domain.email.compose', function()
       local prompt_seen
       vim.ui.select = function(items, opts, cb)
         prompt_seen = opts.prompt
-        assert.are.same({ 'Send email', 'Save as draft', 'Cancel' }, items)
+        assert.are.same({ 'Send email', 'Preview', 'Save as draft', 'Cancel' }, items)
         cb('Cancel')
       end
       compose.confirm_send(buf)
@@ -724,6 +724,180 @@ describe('himalaya.domain.email.compose (write/reply/forward)', function()
       local lines = vim.api.nvim_buf_get_lines(cur, 0, -1, false)
       -- Draft mode must not duplicate signature
       assert.are.equal('Work in progress', lines[#lines])
+    end)
+  end)
+
+  describe('markdown multipart/alternative send', function()
+    it('builds MIME multipart/alternative carrying base64 text/plain and text/html parts', function()
+      local raw = table.concat({
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Content-Type: text/plain; charset=utf-8',
+        'Subject: Hello',
+        '',
+        '# Title',
+        '',
+        'Paragraph with **utf8 \xc3\xa9**.',
+      }, '\n') .. '\n'
+      local hdrs, body = compose._split_message(raw)
+      local mime = compose._build_multipart_alternative(hdrs, body, '<h1>Title</h1>', 'bnd-123')
+
+      assert.is_truthy(mime:find('MIME%-Version: 1%.0'))
+      assert.is_truthy(mime:find('Content%-Type: multipart/alternative; boundary="bnd%-123"'))
+      assert.is_falsy(mime:find('Content%-Type: text/plain; charset=utf%-8\nSubject:'))
+      assert.is_truthy(
+        mime:find('--bnd%-123\nContent%-Type: text/plain; charset=utf%-8\nContent%-Transfer%-Encoding: base64')
+      )
+      assert.is_truthy(
+        mime:find('--bnd%-123\nContent%-Type: text/html; charset=utf%-8\nContent%-Transfer%-Encoding: base64')
+      )
+      assert.is_truthy(mime:find('%-%-bnd%-123%-%-'))
+
+      local plain_b64 = mime:match(
+        'Content%-Type: text/plain; charset=utf%-8\nContent%-Transfer%-Encoding: base64\n\n(.-)\n\n%-%-bnd%-123'
+      )
+      assert.are.equal(body, vim.base64.decode(plain_b64:gsub('\n', '')))
+      local html_b64 = mime:match(
+        'Content%-Type: text/html; charset=utf%-8\nContent%-Transfer%-Encoding: base64\n\n(.-)\n\n%-%-bnd%-123%-%-'
+      )
+      assert.are.equal('<h1>Title</h1>', vim.base64.decode(html_b64:gsub('\n', '')))
+    end)
+
+    it('compiles markdown to multipart/alternative on send while saving drafts as raw markdown', function()
+      local orig_md = package.loaded['himalaya.domain.email.markdown']
+      package.loaded['himalaya.domain.email.markdown'] = {
+        has_pandoc = function()
+          return true
+        end,
+        to_html = function(md_body)
+          return '<html><body><h1>Hello</h1>' .. md_body .. '</body></html>'
+        end,
+      }
+
+      local buf = track(vim.api.nvim_create_buf(false, true))
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Subject: Md test',
+        '',
+        '# Hello',
+      })
+      vim.b[buf].himalaya_account = 'test-acct'
+      vim.b[buf].himalaya_folder = 'INBOX'
+
+      compose.save_draft(buf)
+      assert.are.equal(1, #request_calls)
+      assert.is_falsy(request_calls[1].stdin:find('multipart/alternative'))
+      assert.is_truthy(request_calls[1].stdin:find('# Hello'))
+
+      compose.send(buf)
+      assert.are.equal(2, #request_calls)
+      local sent, fmt_used =
+        request_calls[2].stdin,
+        compose._prepare_send_payload(buf, 'From: me@example.org\nTo: alice@example.org\n\n# Hello\n')
+      assert.is_truthy(sent:find('Content%-Type: multipart/alternative; boundary='))
+      assert.is_truthy(fmt_used:find('text/html'))
+
+      -- Toggling off sends raw plain text
+      vim.b[buf].himalaya_sent = nil
+      compose.toggle_markdown(buf)
+      assert.is_false(compose.is_markdown_enabled(buf))
+      compose.send(buf)
+      assert.are.equal(3, #request_calls)
+      assert.is_falsy(request_calls[3].stdin:find('multipart/alternative'))
+      assert.is_truthy(request_calls[3].stdin:find('# Hello'))
+
+      package.loaded['himalaya.domain.email.markdown'] = orig_md
+    end)
+
+    it('falls back cleanly when pandoc is missing, config disables markdown_html, or MIME is custom', function()
+      local orig_md = package.loaded['himalaya.domain.email.markdown']
+      package.loaded['himalaya.domain.email.markdown'] = {
+        has_pandoc = function()
+          return false
+        end,
+        to_html = function()
+          error('should not be called')
+        end,
+      }
+      local buf = track(vim.api.nvim_create_buf(false, true))
+      local plain_msg = 'From: me@example.org\nTo: alice@example.org\n\n**hi**\n'
+      local out1, fmt1 = compose._prepare_send_payload(buf, plain_msg)
+      assert.are.equal('plain', fmt1)
+      assert.are.equal(plain_msg, out1)
+
+      package.loaded['himalaya.domain.email.markdown'] = {
+        has_pandoc = function()
+          return true
+        end,
+        to_html = function()
+          return '<p>hi</p>'
+        end,
+      }
+      local custom_msg = 'MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=x\n\nbody\n'
+      local out2, fmt2 = compose._prepare_send_payload(buf, custom_msg)
+      assert.are.equal('custom', fmt2)
+      assert.are.equal(custom_msg, out2)
+
+      require('himalaya.config').setup({ compose = { markdown_html = false } })
+      local out3, fmt3 = compose._prepare_send_payload(buf, plain_msg)
+      assert.are.equal('plain', fmt3)
+      assert.are.equal(plain_msg, out3)
+
+      package.loaded['himalaya.domain.email.markdown'] = orig_md
+    end)
+
+    it('opens pre-send preview in markdown mode with gh raw html toggle and q close', function()
+      local orig_md = package.loaded['himalaya.domain.email.markdown']
+      package.loaded['himalaya.domain.email.markdown'] = {
+        has_pandoc = function()
+          return true
+        end,
+        to_html = function()
+          return '<!DOCTYPE html><html><body><h1>Hi</h1></body></html>'
+        end,
+        from_html_sync = function()
+          return '# Hi\n\n**rendered**'
+        end,
+      }
+
+      local buf = track(vim.api.nvim_create_buf(false, true))
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Subject: Preview check',
+        '',
+        '# Hi',
+      })
+      vim.b[buf].himalaya_account = 'test-acct'
+
+      compose.preview(buf)
+      local pbuf = vim.api.nvim_get_current_buf()
+      track(pbuf)
+      assert.are.equal('markdown', vim.bo[pbuf].filetype)
+      assert.are.equal('rendered', vim.b[pbuf].himalaya_preview_mode)
+      local joined = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
+      assert.is_truthy(joined:find('alice@example.org', 1, true))
+      assert.is_truthy(joined:find('multipart/alternative', 1, true))
+      assert.is_truthy(joined:find('**rendered**', 1, true))
+
+      -- gh switches to raw compiled html
+      vim.cmd('normal gh')
+      assert.are.equal('html', vim.bo[pbuf].filetype)
+      assert.are.equal('html', vim.b[pbuf].himalaya_preview_mode)
+      joined = table.concat(vim.api.nvim_buf_get_lines(pbuf, 0, -1, false), '\n')
+      assert.is_truthy(joined:find('<!DOCTYPE html>', 1, true))
+
+      -- gh toggles back to rendered markdown
+      vim.cmd('normal gh')
+      assert.are.equal('markdown', vim.bo[pbuf].filetype)
+      assert.are.equal('rendered', vim.b[pbuf].himalaya_preview_mode)
+
+      -- q closes preview without sending
+      vim.cmd('normal q')
+      assert.are.equal(0, #request_calls)
+
+      package.loaded['himalaya.domain.email.markdown'] = orig_md
     end)
   end)
 end)

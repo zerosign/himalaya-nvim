@@ -192,6 +192,14 @@ require('himalaya').setup({
     binary = 'pandoc',
   },
 
+  -- Outgoing compose formatting: compile Markdown body via pandoc into
+  -- multipart/alternative (text/plain + text/html) on send and use
+  -- filetype=markdown in the compose buffer for live Markdown rendering.
+  compose = {
+    markdown_html = true,
+    markdown_editor = true,
+  },
+
   -- Enable mock mode (no CLI binary or email account needed)
   mock = false,
 })
@@ -311,9 +319,12 @@ The search popup (`g/`) provides structured per-field input:
 
 In the compose buffer:
 
-- `:w` saves the email to Drafts (tracking its draft ID so subsequent `:w` updates replace the old copy instead of duplicating, and sending deletes the draft)
+- `:w` saves the email to Drafts (tracking its draft ID so subsequent `:w` updates replace the old copy instead of duplicating, and sending deletes the draft; drafts remain raw Markdown)
 - `<CR>` on a draft in `Drafts` (or `ge`) opens the draft for editing
-- `<C-s>` (insert/normal) or `gs` / `:HimalayaSend` opens a confirmation popup and sends
+- Compose buffers default to `filetype = 'markdown'` so `render-markdown.nvim` renders headings, bold, code blocks, and tables inline while typing (`compose.markdown_editor = false` keeps `filetype = 'mail'`)
+- `gp` (or choosing `Preview` in the `<C-s>`/`gs` popup) opens a rendered preview split (`gh` toggles raw generated HTML, `<C-s>`/`gs` sends, `q` closes back to editing)
+- `<C-s>` (insert/normal) or `gs` / `:HimalayaSend` opens a confirmation popup (`Send email` / `Preview` / `Save as draft` / `Cancel`) and sends (compiling Markdown via `pandoc` into `multipart/alternative` `text/plain` + `text/html` when `pandoc` is installed)
+- `gm` toggles between `md->html` and `plain` per compose buffer (set `compose = { markdown_html = false }` to default to plain text)
 - Closing an unsaved buffer prompts `(d)raft, (q)uit or (c)ancel?`
 - `<Tab>` / `<S-Tab>` jumps between `To:` / `Cc:` / `Bcc:` / `Subject:` / body
 - Contact completion: `Ctrl-x Ctrl-u` (requires `complete_contact_cmd`)

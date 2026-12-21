@@ -142,4 +142,68 @@ describe('himalaya.domain.email.markdown', function()
       vim.api.nvim_buf_delete(buf, { force = true })
     end)
   end)
+
+  describe('to_html', function()
+    it('converts GFM markdown into a styled HTML email document via pandoc', function()
+      local cmd_seen, stdin_seen
+      vim.system = function(cmd, opts)
+        cmd_seen = cmd
+        stdin_seen = opts.stdin
+        return {
+          wait = function()
+            return { code = 0, stdout = '<h1 id="hi">Hi</h1>\n<p><strong>bold</strong></p>\n' }
+          end,
+        }
+      end
+
+      local html = md.to_html('# Hi\n\n**bold**')
+      assert.are.same({ 'pandoc', '-f', 'gfm', '-t', 'html', '--wrap=none' }, cmd_seen)
+      assert.are.equal('# Hi\n\n**bold**', stdin_seen)
+      assert.is_truthy(html:find('<!DOCTYPE html>', 1, true))
+      assert.is_truthy(html:find('<style>', 1, true))
+      assert.is_truthy(html:find('<h1 id="hi">Hi</h1>', 1, true))
+    end)
+
+    it('returns nil for blank input, missing pandoc, or conversion error', function()
+      assert.is_nil(md.to_html('   \n  '))
+
+      vim.fn.executable = function()
+        return 0
+      end
+      assert.is_nil(md.to_html('# Hi'))
+
+      vim.fn.executable = function()
+        return 1
+      end
+      vim.system = function()
+        return {
+          wait = function()
+            return { code = 1, stdout = '' }
+          end,
+        }
+      end
+      assert.is_nil(md.to_html('# Hi'))
+    end)
+  end)
+
+  describe('from_html_sync', function()
+    it('converts compiled HTML back to GFM markdown for preview', function()
+      local cmd_seen, stdin_seen
+      vim.system = function(cmd, opts)
+        cmd_seen = cmd
+        stdin_seen = opts.stdin
+        return {
+          wait = function()
+            return { code = 0, stdout = '# Hi\n\n**bold**\n' }
+          end,
+        }
+      end
+
+      local out = md.from_html_sync('<html><body><h1>Hi</h1></body></html>')
+      assert.are.same({ 'pandoc', '-f', 'html-native', '-t', 'gfm-raw_html', '--wrap=none' }, cmd_seen)
+      assert.is_truthy(stdin_seen:find('<h1>Hi</h1>', 1, true))
+      assert.are.equal('# Hi\n\n**bold**\n', out)
+      assert.is_nil(md.from_html_sync(''))
+    end)
+  end)
 end)

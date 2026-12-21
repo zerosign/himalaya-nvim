@@ -23,6 +23,11 @@ describe('himalaya.ui.writing', function()
       confirm_send = noop,
       save_draft = noop,
       process_draft = noop,
+      toggle_markdown = noop,
+      preview = noop,
+      is_markdown_enabled = function()
+        return true
+      end,
     }
     package.loaded['himalaya.ui.win'] = {
       find_by_bufnr = function(b)
@@ -47,7 +52,11 @@ describe('himalaya.ui.writing', function()
     assert.is_function(writing.setup)
   end)
 
-  it('setup() sets filetype=mail', function()
+  it('setup() sets filetype=markdown when markdown editor enabled and mail otherwise', function()
+    writing.setup(bufnr)
+    assert.equals('markdown', vim.bo[bufnr].filetype)
+
+    config_stub.compose = { markdown_editor = false }
     writing.setup(bufnr)
     assert.equals('mail', vim.bo[bufnr].filetype)
   end)
@@ -142,12 +151,57 @@ describe('himalaya.ui.writing', function()
       process_draft = function(b)
         process_buf = b
       end,
+      toggle_markdown = noop,
     }
     package.loaded['himalaya.ui.writing'] = nil
     writing = require('himalaya.ui.writing')
     writing.setup(bufnr)
     vim.api.nvim_exec_autocmds('BufHidden', { buffer = bufnr })
     assert.are.equal(bufnr, process_buf)
+  end)
+
+  it('gm toggles markdown compose mode', function()
+    local toggled_buf = nil
+    package.loaded['himalaya.domain.email.compose'] = {
+      send = noop,
+      confirm_send = noop,
+      save_draft = noop,
+      process_draft = noop,
+      toggle_markdown = function(b)
+        toggled_buf = b
+      end,
+      preview = noop,
+      is_markdown_enabled = function()
+        return false
+      end,
+    }
+    package.loaded['himalaya.ui.writing'] = nil
+    writing = require('himalaya.ui.writing')
+    writing.setup(bufnr)
+    vim.cmd('normal gm')
+    assert.are.equal(bufnr, toggled_buf)
+  end)
+
+  it('gp opens compose preview', function()
+    local preview_buf = nil
+    package.loaded['himalaya.domain.email.compose'] = {
+      send = noop,
+      confirm_send = noop,
+      save_draft = noop,
+      process_draft = noop,
+      toggle_markdown = noop,
+      preview = function(b)
+        preview_buf = b
+      end,
+      is_markdown_enabled = function()
+        return true
+      end,
+    }
+    package.loaded['himalaya.ui.writing'] = nil
+    writing = require('himalaya.ui.writing')
+    writing.setup(bufnr)
+    vim.cmd('normal gp')
+    assert.are.equal(bufnr, preview_buf)
   end)
 
   describe('header protection', function()
