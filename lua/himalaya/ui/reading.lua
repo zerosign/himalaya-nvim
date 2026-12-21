@@ -33,9 +33,12 @@ function M.apply_win_options(winid)
   vim.wo[winid].foldexpr = "v:lua.require'himalaya.domain.email.thread'.foldexpr(v:lnum)"
   vim.wo[winid].wrap = true
   vim.wo[winid].linebreak = true
+  vim.wo[winid].breakindent = true
+  vim.wo[winid].showbreak = '  '
   vim.wo[winid].number = false
   vim.wo[winid].relativenumber = false
   vim.wo[winid].signcolumn = 'no'
+  vim.wo[winid].statuscolumn = '  '
   vim.wo[winid].colorcolumn = ''
   vim.wo[winid].list = false
 end
@@ -76,8 +79,27 @@ function M.apply_keybinds(bufnr)
     { 'n', 'gA', email.download_attachments, 'email-download-attachments' },
     { 'n', 'gC', email.select_folder_then_copy, 'email-select-folder-then-copy' },
     { 'n', 'gM', email.select_folder_then_move, 'email-select-folder-then-move' },
+    { 'n', 'A', email.archive, 'email-archive' },
+    { 'n', '*', email.toggle_star, 'email-toggle-star' },
+    { 'n', 'gu', email.toggle_seen, 'email-toggle-seen' },
     { 'n', 'gD', email.delete, 'email-delete' },
     { 'n', 'gb', email.open_browser, 'email-open-browser' },
+    {
+      'n',
+      'gl',
+      function()
+        require('himalaya.ui.message_view').open_links()
+      end,
+      'email-open-link',
+    },
+    {
+      'n',
+      'gx',
+      function()
+        require('himalaya.ui.message_view').open_link_at_cursor()
+      end,
+      'email-open-link-at-cursor',
+    },
     {
       'n',
       'gI',
@@ -85,6 +107,14 @@ function M.apply_keybinds(bufnr)
         require('himalaya.domain.email.markdown').toggle()
       end,
       'email-toggle-markdown',
+    },
+    {
+      'n',
+      'gH',
+      function()
+        require('himalaya.ui.message_view').open_details()
+      end,
+      'email-details',
     },
     {
       'n',
@@ -133,7 +163,19 @@ function M.setup(bufnr)
   local account = vim.b[bufnr].himalaya_account or ''
   local folder = vim.b[bufnr].himalaya_folder or ''
   local email_id = vim.b[bufnr].himalaya_current_email_id or ''
-  local label = string.format('[%s] [%s] email %s', account, folder, email_id)
+  local meta = vim.b[bufnr].himalaya_message_meta
+  local hints = {}
+  if type(meta) == 'table' then
+    if meta.attachment_count and meta.attachment_count > 0 then
+      hints[#hints + 1] = string.format('%d file%s', meta.attachment_count, meta.attachment_count == 1 and '' or 's')
+    end
+    if meta.has_html then
+      hints[#hints + 1] = 'gI: html'
+    end
+    hints[#hints + 1] = 'gH: details'
+  end
+  local suffix = #hints > 0 and ('  [' .. table.concat(hints, ' | ') .. ']') or ''
+  local label = string.format('  [%s] [%s] email %s%s', account, folder, email_id, suffix)
   if winid then
     vim.wo[winid].winbar = '%#HimalayaHead#' .. label:gsub('%%', '%%%%')
   end

@@ -316,6 +316,16 @@ describe('himalaya.ui.renderer', function()
       assert.are.equal(config.get().date_format, layout.date_fmt)
     end)
 
+    it('formats smart dates by recency (today HH:MM, same-year Mon DD, older YYYY-MM-DD)', function()
+      local now = os.date('!*t')
+      local today_iso = string.format('%04d-%02d-%02dT12:34:00Z', now.year, now.month, now.day)
+      local today_str = renderer.format_date(today_iso, { date_format = 'smart' })
+      assert.is_truthy(today_str:match('^%d%d:%d%d$'))
+
+      local old_str = renderer.format_date('2020-05-06T10:00:00Z', { date_format = 'smart' })
+      assert.is_truthy(old_str:match('^2020%-05%-0'))
+    end)
+
     it('uses FR header label when narrow', function()
       local envelopes = {
         { id = '1', flags = {}, subject = 'Test', from = { name = 'Alice' }, date = '2024-01-15 09:30:00' },

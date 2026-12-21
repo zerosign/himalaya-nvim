@@ -108,5 +108,38 @@ describe('himalaya.domain.email.markdown', function()
       assert.is_nil(vim.b[buf].himalaya_md_original)
       vim.api.nvim_buf_delete(buf, { force = true })
     end)
+
+    it('auto_render is silent when no HTML body is present', function()
+      local logged = false
+      local log_mod = require('himalaya.log')
+      local orig_info = log_mod.info
+      log_mod.info = function()
+        logged = true
+      end
+      local buf = make_reading_buf('Plain text email body.')
+      md.auto_render(buf)
+      log_mod.info = orig_info
+      assert.is_false(logged)
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end)
+
+    it('converts stored himalaya_html_body while preserving header count', function()
+      vim.system = function(_, _, cb)
+        cb({ code = 0, stdout = '## HTML Section\n\nBody text' })
+        return { kill = function() end, wait = function() end }
+      end
+      local buf = make_reading_buf('Plain fallback text')
+      vim.b[buf].himalaya_header_line_count = 3
+      vim.b[buf].himalaya_html_body = '<html><body><h2>HTML Section</h2><p>Body text</p></body></html>'
+      md.auto_render(buf)
+      vim.wait(200, function()
+        return vim.b[buf].himalaya_md_original ~= nil
+      end)
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      assert.are.equal('From: sender@example.org', lines[1])
+      local joined = table.concat(lines, '\n')
+      assert.is_truthy(joined:find('## HTML Section'))
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end)
   end)
 end)

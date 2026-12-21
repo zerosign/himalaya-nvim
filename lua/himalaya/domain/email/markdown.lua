@@ -87,10 +87,20 @@ end
 --- Toggle a reading buffer between its original view and a Markdown
 --- rendering of the HTML body. `buf` may be a buffer number (auto path)
 --- or nil for the current buffer (keybinding).
-function M.toggle(buf)
+--- @param buf? number
+--- @param opts? table { silent?: boolean }
+function M.toggle(buf, opts)
   buf = buf or vim.api.nvim_get_current_buf()
+  local silent = opts and opts.silent
   if not vim.api.nvim_buf_is_valid(buf) then
     return
+  end
+
+  local function reapply_header_highlights()
+    local ok_mv, mv = pcall(require, 'himalaya.ui.message_view')
+    if ok_mv and mv.apply_highlights then
+      mv.apply_highlights(buf, vim.b[buf].himalaya_header_spans, vim.b[buf].himalaya_header_sep_row)
+    end
   end
 
   -- back to the original view
@@ -101,31 +111,53 @@ function M.toggle(buf)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, saved.lines)
     vim.bo[buf].filetype = 'himalaya-email-reading'
     vim.bo[buf].modified = false
-    log.info('Original view restored')
+    reapply_header_highlights()
+    if not silent then
+      log.info('Original view restored')
+    end
     return
   end
 
   if not M.available() then
-    log.warn('pandoc not found; install it to render HTML mail as Markdown')
+    if not silent then
+      log.warn('pandoc not found; install it to render HTML mail as Markdown')
+    end
     return
   end
 
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local html_part = vim.b[buf].himalaya_html_body
+  local header_count = vim.b[buf].himalaya_header_line_count
   local start = body_start(lines)
-  if not start then
-    log.info('No HTML body detected')
-    return
-  end
-  local body = table.concat(lines, '\n', start)
-  if not M.looks_like_html(body) then
-    log.info('No HTML body detected')
-    return
+  local body
+
+  if type(html_part) == 'string' and html_part ~= '' then
+    body = html_part
+    if type(header_count) == 'number' and header_count > 0 then
+      start = header_count + 1
+    end
+  else
+    if not start then
+      if not silent then
+        log.info('No HTML body detected')
+      end
+      return
+    end
+    body = table.concat(lines, '\n', start)
+    if not M.looks_like_html(body) then
+      if not silent then
+        log.info('No HTML body detected')
+      end
+      return
+    end
   end
 
   local email_id = vim.b[buf].himalaya_current_email_id
   M.convert(body, function(md)
     if md == nil or not vim.api.nvim_buf_is_valid(buf) then
-      log.warn('pandoc conversion failed')
+      if not silent then
+        log.warn('pandoc conversion failed')
+      end
       return
     end
     -- guard against a stale buffer having been reused for another email
@@ -134,13 +166,17 @@ function M.toggle(buf)
     end
     vim.b[buf].himalaya_md_original = { lines = lines }
     local md_lines = {}
-    for i = 1, start - 1 do
+    local keep_headers = start and (start - 1) or 0
+    for i = 1, keep_headers do
       md_lines[#md_lines + 1] = lines[i]
     end
-    if start > 1 then
+    if keep_headers > 0 and md_lines[#md_lines] ~= '' then
       md_lines[#md_lines + 1] = ''
     end
-    for _, l in ipairs(vim.split(md:gsub('\r\n', '\n'), '\n', { plain = true })) do
+    local ok_mv, mv = pcall(require, 'himalaya.ui.message_view')
+    local cleaned_md = (ok_mv and mv.clean_body_lines) and mv.clean_body_lines(md)
+      or vim.split(md:gsub('\r\n', '\n'), '\n', { plain = true })
+    for _, l in ipairs(cleaned_md) do
       md_lines[#md_lines + 1] = l
     end
     vim.bo[buf].modifiable = true
@@ -161,12 +197,15 @@ function M.toggle(buf)
         end
       end
     end
-    log.info('HTML rendered as Markdown (gI toggles back)')
+    reapply_header_highlights()
+    if not silent then
+      log.info('HTML rendered as Markdown (gI toggles back)')
+    end
   end)
 end
 
 --- Auto path from the read flow: convert when configured and the body is
---- HTML. No-ops when a markdown view is already active.
+--- HTML. No-ops silently when no HTML body is present.
 --- @param bufnr number
 function M.auto_render(bufnr)
   local c = md_cfg()
@@ -176,7 +215,7 @@ function M.auto_render(bufnr)
   if vim.b[bufnr].himalaya_md_original then
     return
   end
-  M.toggle(bufnr)
+  M.toggle(bufnr, { silent = true })
 end
 
 return M

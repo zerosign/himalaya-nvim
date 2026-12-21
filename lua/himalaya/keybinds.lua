@@ -153,12 +153,18 @@ function M.shared_listing_keybinds(bufnr)
     { 'v', 'gC', M.visual_range(email.select_folder_then_copy), 'email-select-folder-then-copy-visual' },
     { 'n', 'gM', email.select_folder_then_move, 'email-select-folder-then-move' },
     { 'v', 'gM', M.visual_range(email.select_folder_then_move), 'email-select-folder-then-move-visual' },
+    { 'n', 'A', email.archive, 'email-archive' },
+    { 'v', 'A', M.visual_range(email.archive), 'email-archive-visual' },
+    { 'n', '*', email.toggle_star, 'email-toggle-star' },
+    { 'v', '*', M.visual_range(email.toggle_star), 'email-toggle-star-visual' },
     { 'n', 'dd', email.delete, 'email-delete' },
     { 'v', 'd', M.visual_range(email.delete), 'email-delete-visual' },
     { 'n', 'gs', email.mark_seen, 'email-mark-seen' },
     { 'v', 'gs', M.visual_range(email.mark_seen), 'email-mark-seen-visual' },
     { 'n', 'gS', email.mark_unseen, 'email-mark-unseen' },
     { 'v', 'gS', M.visual_range(email.mark_unseen), 'email-mark-unseen-visual' },
+    { 'n', 'gu', email.toggle_seen, 'email-toggle-seen' },
+    { 'v', 'gu', M.visual_range(email.toggle_seen), 'email-toggle-seen-visual' },
     { 'n', ']u', email.jump_to_next_unread, 'email-next-unread' },
     { 'n', '[u', email.jump_to_prev_unread, 'email-prev-unread' },
     { 'n', ']r', email.jump_to_next_read, 'email-next-read' },
@@ -167,6 +173,14 @@ function M.shared_listing_keybinds(bufnr)
     { 'v', 'gFa', M.visual_range(email.flag_add), 'email-flag-add-visual' },
     { 'n', 'gFr', email.flag_remove, 'email-flag-remove' },
     { 'v', 'gFr', M.visual_range(email.flag_remove), 'email-flag-remove-visual' },
+    {
+      'n',
+      'gi',
+      function()
+        require('himalaya.domain.folder').inbox()
+      end,
+      'folder-inbox',
+    },
     {
       'n',
       'gm',

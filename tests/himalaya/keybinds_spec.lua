@@ -174,6 +174,9 @@ describe('himalaya.keybinds', function()
         download_attachments = function() end,
         select_folder_then_copy = function() end,
         select_folder_then_move = function() end,
+        archive = function() end,
+        toggle_star = function() end,
+        toggle_seen = function() end,
         delete = function() end,
         mark_seen = function() end,
         mark_unseen = function() end,
@@ -198,18 +201,24 @@ describe('himalaya.keybinds', function()
         'gR',
         'gf',
         'ga',
+        ']a',
+        '[a',
         'gA',
         'gC',
         'gM',
+        'A',
+        '*',
         'dd',
         'gs',
         'gS',
+        'gu',
         ']u',
         '[u',
         ']r',
         '[r',
         'gFa',
         'gFr',
+        'gi',
         'gm',
         'go',
         'gb',
@@ -220,7 +229,7 @@ describe('himalaya.keybinds', function()
 
     it('defines all visual-mode shared bindings', function()
       keybinds.shared_listing_keybinds(buf)
-      assert_keys(buf, 'v', { 'gC', 'gM', 'd', 'gs', 'gS', 'gFa', 'gFr' })
+      assert_keys(buf, 'v', { 'gC', 'gM', 'A', '*', 'd', 'gs', 'gS', 'gu', 'gFa', 'gFr' })
     end)
   end)
 end)

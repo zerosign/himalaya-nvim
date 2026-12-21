@@ -15,6 +15,9 @@ describe('himalaya.ui.reading', function()
       download_attachments = noop,
       select_folder_then_copy = noop,
       select_folder_then_move = noop,
+      archive = noop,
+      toggle_star = noop,
+      toggle_seen = noop,
       delete = noop,
       open_browser = noop,
       read = noop,
@@ -72,7 +75,30 @@ describe('himalaya.ui.reading', function()
   it('setup() registers reading keybinds', function()
     reading.setup(bufnr)
     local maps = vim.api.nvim_buf_get_keymap(bufnr, 'n')
-    local expected_keys = { 'gw', 'gr', 'gR', 'gf', 'ga', ']a', '[a', 'gA', 'gC', 'gM', 'gD', 'gb', ']]', '[[', '?' }
+    local expected_keys = {
+      'gw',
+      'gr',
+      'gR',
+      'gf',
+      'ga',
+      ']a',
+      '[a',
+      'gA',
+      'gC',
+      'gM',
+      'A',
+      '*',
+      'gu',
+      'gD',
+      'gb',
+      'gl',
+      'gx',
+      'gI',
+      'gH',
+      ']]',
+      '[[',
+      '?',
+    }
     for _, key in ipairs(expected_keys) do
       local found = false
       for _, map in ipairs(maps) do
@@ -85,7 +111,7 @@ describe('himalaya.ui.reading', function()
     end
   end)
 
-  it('setup() sets winbar with account/folder context', function()
+  it('setup() sets winbar with account/folder context and clean left padding', function()
     vim.b[bufnr].himalaya_account = 'work'
     vim.b[bufnr].himalaya_folder = 'INBOX'
     vim.b[bufnr].himalaya_current_email_id = '42'
@@ -94,9 +120,11 @@ describe('himalaya.ui.reading', function()
     assert.is_truthy(vim.wo[winid].winbar:find('%[work%]'))
     assert.is_truthy(vim.wo[winid].winbar:find('%[INBOX%]'))
     assert.is_truthy(vim.wo[winid].winbar:find('42'))
+    assert.are.equal('  ', vim.wo[winid].statuscolumn)
+    assert.is_true(vim.wo[winid].breakindent)
   end)
 
-  it('setup() registers exactly 16 normal-mode keybinds', function()
+  it('setup() registers exactly 22 normal-mode keybinds', function()
     reading.setup(bufnr)
     local maps = vim.api.nvim_buf_get_keymap(bufnr, 'n')
     local count = 0
@@ -105,8 +133,8 @@ describe('himalaya.ui.reading', function()
         count = count + 1
       end
     end
-    -- 16 = base reading binds + gI (Markdown toggle) + ]a/[a (account cycling)
-    assert.equals(16, count)
+    -- 22 = base reading binds + gI (Markdown) + gH (details) + ]a/[a + A/*/gu/gl/gx
+    assert.equals(22, count)
   end)
 
   describe('navigate_email via keybinds', function()
@@ -145,6 +173,9 @@ describe('himalaya.ui.reading', function()
         download_attachments = noop,
         select_folder_then_copy = noop,
         select_folder_then_move = noop,
+        archive = noop,
+        toggle_star = noop,
+        toggle_seen = noop,
         delete = noop,
         open_browser = noop,
         read = function()

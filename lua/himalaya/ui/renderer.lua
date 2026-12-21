@@ -125,6 +125,17 @@ function M.format_date(raw, cfg, fmt_override)
   if utc_epoch == 0 then
     return raw
   end
+  if fmt == 'smart' then
+    local now = os.date('*t')
+    local d = os.date('*t', utc_epoch)
+    if d.year == now.year and d.yday == now.yday then
+      return os.date('%H:%M', utc_epoch)
+    elseif d.year == now.year then
+      return os.date('%b %d', utc_epoch)
+    else
+      return os.date('%Y-%m-%d', utc_epoch)
+    end
+  end
   return os.date(fmt, utc_epoch)
 end
 

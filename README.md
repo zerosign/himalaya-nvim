@@ -248,20 +248,26 @@ Open the email listing:
 
 ### Reading
 
-| Key  | Action               |
-| ---- | -------------------- |
-| `]]` | Next email           |
-| `[[` | Previous email       |
-| `gr` | Reply                |
-| `gR` | Reply all            |
-| `gf` | Forward              |
-| `gA` | Download attachments |
-| `gC` | Copy to folder       |
-| `gM` | Move to folder       |
-| `gD` | Delete               |
-| `gb` | Open in browser      |
+| Key  | Action                                |
+| ---- | ------------------------------------- |
+| `]]` | Next email                            |
+| `[[` | Previous email                        |
+| `gr` | Reply                                 |
+| `gR` | Reply all                             |
+| `gf` | Forward                               |
+| `gA` | Download attachments                  |
+| `gC` | Copy to folder                        |
+| `gM` | Move to folder                        |
+| `A`  | Archive                               |
+| `*`  | Toggle star (`flagged`)               |
+| `gu` | Toggle read/unread (`seen`)           |
+| `gD` | Delete                                |
+| `gl` | Pick and open link in browser         |
+| `gx` | Open link under cursor (or link list) |
+| `gb` | View raw RFC 5322 source              |
 | `gI` | Toggle Markdown view of the HTML body |
-| `?`  | Show keybind help    |
+| `gH` | Toggle full headers & MIME parts      |
+| `?`  | Show keybind help                     |
 
 ### HTML as Markdown
 
@@ -311,24 +317,28 @@ In the compose buffer:
 
 ### Common bindings (listing and thread view)
 
-| Key   | Action                     |
-| ----- | -------------------------- |
-| `ga`  | Switch account (picker)    |
-| `]a`  | Switch to next account     |
-| `[a`  | Switch to previous account |
-| `gm`  | Switch folder              |
-| `gw`  | Write new email      |
-| `dd`  | Delete email         |
-| `gs`  | Mark as seen         |
-| `gS`  | Mark as unseen       |
-| `gFa` | Add flag             |
-| `gFr` | Remove flag          |
-| `gC`  | Copy to folder       |
-| `gM`  | Move to folder       |
-| `gA`  | Download attachments |
-| `gb`  | Open in browser      |
+| Key   | Action                        |
+| ----- | ----------------------------- |
+| `ga`  | Switch account (picker)       |
+| `]a`  | Switch to next account        |
+| `[a`  | Switch to previous account    |
+| `gi`  | Jump to INBOX                 |
+| `gm`  | Switch folder                 |
+| `gw`  | Write new email               |
+| `A`   | Archive email                 |
+| `*`   | Toggle star (`flagged`)       |
+| `gu`  | Toggle read/unread (`seen`)   |
+| `dd`  | Delete email                  |
+| `gs`  | Mark as seen                  |
+| `gS`  | Mark as unseen                |
+| `gFa` | Add flag                      |
+| `gFr` | Remove flag                   |
+| `gC`  | Copy to folder                |
+| `gM`  | Move to folder                |
+| `gA`  | Download attachments          |
+| `gb`  | View raw RFC 5322 source      |
 
-Visual mode: `d`, `gs`, `gS`, `gFa`, `gFr`, `gC`, `gM` work on selected range.
+Visual mode: `d`, `A`, `*`, `gu`, `gs`, `gS`, `gFa`, `gFr`, `gC`, `gM` work on selected range.
 
 ## Customization
 

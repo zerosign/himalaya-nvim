@@ -627,7 +627,7 @@ function M.read()
   local account, folder = context.resolve()
   probe.cancel(function()
     plog('probe cancelled, starting fetch')
-    request.plain({
+    request.json({
       cmd = 'message read %s -m %q %s',
       args = { account_flag(account), folder, current_id },
       msg = string.format('Fetching email %s', current_id),
@@ -639,13 +639,18 @@ function M.read()
           plog('STALE — newer read started, discarding')
           return
         end
-        plog(string.format('fetch done (%d chars)', #data))
-        -- Prepare email content into a buffer before showing it,
-        -- so the split appears with content already loaded (no flash).
-        local lines = vim.split(data:gsub('\r', ''), '\n')
-        if #lines > 1 and lines[#lines] == '' then
-          table.remove(lines)
-        end
+        plog(string.format('fetch done (%d chars)', type(data) == 'string' and #data or 0))
+        local divider_width = vim.api.nvim_win_is_valid(listing_winid)
+            and math.max(32, vim.api.nvim_win_get_width(listing_winid) - 6)
+          or 72
+        local message_view = require('himalaya.ui.message_view')
+        local view = message_view.build(data, {
+          divider_width = divider_width,
+          account = account,
+          folder = folder,
+          email_id = current_id,
+        })
+        local lines = view.lines
 
         -- Reuse existing email window in current tab to avoid resize jitter
         local reused = false
@@ -684,12 +689,19 @@ function M.read()
         vim.b.himalaya_account = account
         vim.b.himalaya_folder = folder
         vim.b.himalaya_current_email_id = current_id
+        vim.b.himalaya_message_meta = view.meta
+        vim.b.himalaya_html_body = view.html
+        vim.b.himalaya_header_line_count = view.header_line_count
+        vim.b.himalaya_header_spans = view.header_spans
+        vim.b.himalaya_header_sep_row = view.sep_row
+        vim.b.himalaya_md_original = nil
         vim.bo.filetype = 'himalaya-email-reading'
         vim.bo.modified = false
         vim.cmd('0')
         plog('buffer populated, email visible')
 
         local cur_buf = vim.api.nvim_get_current_buf()
+        message_view.apply_highlights(cur_buf, view.header_spans, view.sep_row)
         require('himalaya.events').emit('EmailRead', {
           account = account,
           folder = folder,
@@ -795,15 +807,17 @@ function M.copy(target_folder, first_line, last_line)
   end)
 end
 
---- Move email(s) to target folder (with confirmation prompt). Supports visual range via first_line/last_line.
+--- Move email(s) to target folder. Supports visual range via first_line/last_line.
 --- @param target_folder string
 --- @param first_line? number
 --- @param last_line? number
-function M.move(target_folder, first_line, last_line)
+--- @param opts? table { skip_confirm?: boolean, msg?: string }
+function M.move(target_folder, first_line, last_line, opts)
+  opts = opts or {}
   local ids = resolve_target_ids(first_line, last_line)
 
   local cfg = config.get()
-  if cfg.always_confirm then
+  if cfg.always_confirm and not opts.skip_confirm then
     local id_count = #vim.split(vim.trim(ids), '%s+')
     local answer = vim.fn.inputdialog(
       string.format('Move %d %s? [Y/n] ', id_count, id_count == 1 and 'email' or 'emails'),
@@ -830,7 +844,7 @@ function M.move(target_folder, first_line, last_line)
         target_folder,
         ids,
       },
-      msg = 'Moving email',
+      msg = opts.msg or 'Moving email',
       on_data = function()
         require('himalaya.events').emit('EmailMoved', {
           account = account,
@@ -845,6 +859,14 @@ function M.move(target_folder, first_line, last_line)
       end,
     })
   end)
+end
+
+--- Archive email(s) in one keypress (moves to `config.archive_folder` without confirmation).
+--- @param first_line? number
+--- @param last_line? number
+function M.archive(first_line, last_line)
+  local target = config.get().archive_folder or 'archive'
+  M.move(target, first_line, last_line, { skip_confirm = true, msg = 'Archiving email' })
 end
 
 --- Open folder picker then copy email(s) to selected folder. Supports visual range via first_line/last_line.
@@ -867,10 +889,42 @@ function M.select_folder_then_move(first_line, last_line)
   end)
 end
 
---- Get current flags for the email under cursor from cached envelopes.
+local function extract_flag_names(flags)
+  local out = {}
+  for _, f in ipairs(flags or {}) do
+    if type(f) == 'table' then
+      if f.iana and f.iana ~= vim.NIL and f.iana ~= '' then
+        out[#out + 1] = f.iana
+      elseif f.raw and f.raw ~= vim.NIL then
+        out[#out + 1] = f.raw
+      end
+    elseif type(f) == 'string' then
+      out[#out + 1] = f
+    end
+  end
+  return out
+end
+
+--- Get current flags for the email under cursor (or currently read email).
 --- @return string[]
 local function get_current_flags()
   if not in_listing_buffer() then
+    local meta = vim.b.himalaya_message_meta
+    if type(meta) == 'table' and type(meta.flags) == 'table' then
+      return extract_flag_names(meta.flags)
+    end
+    local _, listing_bufnr = win.find_by_buftype({ 'listing', 'thread-listing' })
+    local id = M.context_email_id()
+    if listing_bufnr and id ~= '' then
+      local ok, envelopes = pcall(vim.api.nvim_buf_get_var, listing_bufnr, 'himalaya_envelopes')
+      if ok and envelopes then
+        for _, env in ipairs(envelopes) do
+          if tostring(env.id) == id then
+            return extract_flag_names(env.flags)
+          end
+        end
+      end
+    end
     return {}
   end
   local ok, envelopes = pcall(vim.api.nvim_buf_get_var, 0, 'himalaya_envelopes')
@@ -880,22 +934,20 @@ local function get_current_flags()
   local id = get_email_id_under_cursor()
   for _, env in ipairs(envelopes) do
     if tostring(env.id) == id then
-      local out = {}
-      for _, f in ipairs(env.flags or {}) do
-        if type(f) == 'table' then
-          if f.iana and f.iana ~= vim.NIL and f.iana ~= '' then
-            out[#out + 1] = f.iana
-          elseif f.raw and f.raw ~= vim.NIL then
-            out[#out + 1] = f.raw
-          end
-        elseif type(f) == 'string' then
-          out[#out + 1] = f
-        end
-      end
-      return out
+      return extract_flag_names(env.flags)
     end
   end
   return {}
+end
+
+local function has_current_flag(target)
+  target = target:lower()
+  for _, f in ipairs(get_current_flags()) do
+    if f:lower() == target then
+      return true
+    end
+  end
+  return false
 end
 
 --- Add flags to email(s). Supports visual range via first_line/last_line.
@@ -963,6 +1015,46 @@ function M.flag_remove(first_line, last_line)
       })
     end)
   end)
+end
+
+--- Toggle the `flagged` (star) flag on selected email(s).
+--- @param first_line? number
+--- @param last_line? number
+function M.toggle_star(first_line, last_line)
+  local ids = resolve_target_ids(first_line, last_line)
+  local removing = has_current_flag('flagged')
+  local subcmd = removing and 'remove' or 'add'
+  local event_name = removing and 'EmailFlagRemoved' or 'EmailFlagAdded'
+
+  local context = require('himalaya.state.context')
+  local account, folder = context.resolve()
+  probe.cancel(function()
+    request.plain({
+      cmd = string.format('flag %s %%s -m %%q -f flagged %%s', subcmd),
+      args = { account_flag(account), folder, ids },
+      msg = removing and 'Unstarring email' or 'Starring email',
+      on_data = function()
+        require('himalaya.events').emit(event_name, {
+          account = account,
+          folder = folder,
+          ids = ids,
+          flag = 'flagged',
+        })
+        refresh_listing(account, folder)
+      end,
+    })
+  end)
+end
+
+--- Toggle the `seen` (read/unread) flag on selected email(s).
+--- @param first_line? number
+--- @param last_line? number
+function M.toggle_seen(first_line, last_line)
+  if has_current_flag('seen') then
+    M.mark_unseen(first_line, last_line)
+  else
+    M.mark_seen(first_line, last_line)
+  end
 end
 
 --- Mark email(s) as seen. Supports visual range via first_line/last_line.

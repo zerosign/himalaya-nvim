@@ -188,6 +188,33 @@ function M.json(opts)
     result = data.envelopes(folder, page_size, page, filter)
   elseif cmd:match('^account list') then
     result = data.accounts()
+  elseif cmd:match('^message read') then
+    local id = cmd:match('(%d+)%s*$')
+    local raw = data.message_body(id)
+    local hdrs = {}
+    local body_start = 1
+    local lines = vim.split(raw:gsub('\r', ''), '\n', { plain = true })
+    for i, l in ipairs(lines) do
+      if l == '' then
+        body_start = i + 1
+        break
+      end
+      local k, v = l:match('^([%a][%a%-]*):%s*(.*)$')
+      if k then
+        hdrs[k:lower()] = v
+      end
+    end
+    result = {
+      id = tostring(id or ''),
+      headers = {
+        from = hdrs.from and { { name = '', email = hdrs.from } } or {},
+        to = hdrs.to and { { name = '', email = hdrs.to } } or {},
+        subject = hdrs.subject or '',
+        date = hdrs.date or '',
+      },
+      text = table.concat(lines, '\n', body_start),
+      parts = {},
+    }
   else
     result = {}
   end

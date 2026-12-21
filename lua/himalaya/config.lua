@@ -36,8 +36,11 @@ local defaults = {
   -- Show vertical separators between columns
   gutters = true,
 
-  -- Date format (strftime)
-  date_format = '%Y-%m-%d %H:%M',
+  -- Date format (strftime, or 'smart' for aerc/Gmail-style today=HH:MM, year=Mon DD, older=YYYY-MM-DD)
+  date_format = 'smart',
+
+  -- Target folder/role for one-key archive (A)
+  archive_folder = 'archive',
 
   -- Compact date format used when the listing is too narrow for the full FROM column.
   compact_date_format = '%m/%d',

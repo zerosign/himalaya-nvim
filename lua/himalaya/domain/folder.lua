@@ -91,6 +91,17 @@ function M.set(folder)
   require('himalaya.domain.email').list()
 end
 
+--- Jump directly to INBOX in flat or thread view.
+function M.inbox()
+  if vim.b.himalaya_buffer_type == 'thread-listing' then
+    vim.b.himalaya_folder = 'INBOX'
+    vim.b.himalaya_page = 1
+    require('himalaya.domain.email.thread_listing').list()
+  else
+    M.set('INBOX')
+  end
+end
+
 function M.select_next_page()
   local in_thread = vim.b.himalaya_buffer_type == 'thread-listing'
   if in_thread then

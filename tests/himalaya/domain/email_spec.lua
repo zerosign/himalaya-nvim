@@ -970,6 +970,49 @@ describe('himalaya.domain.email (extended)', function()
     end)
   end)
 
+  describe('gmail triage actions (archive, toggle_star, toggle_seen)', function()
+    it('archive() moves email to archive_folder without confirmation prompt', function()
+      track(make_listing_buf({ 42 }))
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      require('himalaya.config').get().archive_folder = 'Archive'
+      email.archive()
+      assert.is_not_nil(captured_plain)
+      assert.truthy(captured_plain.cmd:find('message move'))
+      assert.are.equal('Archive', captured_plain.args[3])
+      assert.are.equal('42', captured_plain.args[4])
+    end)
+
+    it('toggle_star() adds flagged when unflagged and removes when flagged', function()
+      local buf = track(make_listing_buf({ 42 }))
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+      vim.b[buf].himalaya_envelopes = { { id = '42', flags = {} } }
+      email.toggle_star()
+      assert.truthy(captured_plain.cmd:find('flag add'))
+      assert.truthy(captured_plain.cmd:find('%-f flagged'))
+
+      vim.b[buf].himalaya_envelopes = { { id = '42', flags = { { iana = 'flagged', raw = '\\Flagged' } } } }
+      email.toggle_star()
+      assert.truthy(captured_plain.cmd:find('flag remove'))
+      assert.truthy(captured_plain.cmd:find('%-f flagged'))
+    end)
+
+    it('toggle_seen() marks seen when unseen and unseen when seen', function()
+      local buf = track(make_listing_buf({ 42 }))
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
+      vim.b[buf].himalaya_envelopes = { { id = '42', flags = {} } }
+      email.toggle_seen()
+      assert.truthy(captured_plain.cmd:find('flag add'))
+      assert.truthy(captured_plain.cmd:find('%-f seen'))
+
+      vim.b[buf].himalaya_envelopes = { { id = '42', flags = { { iana = 'seen', raw = '\\Seen' } } } }
+      email.toggle_seen()
+      assert.truthy(captured_plain.cmd:find('flag remove'))
+      assert.truthy(captured_plain.cmd:find('%-f seen'))
+    end)
+  end)
+
   describe('download_attachments', function()
     it('sends attachment download command', function()
       track(make_listing_buf({ 42 }))
@@ -1032,11 +1075,11 @@ describe('himalaya.domain.email (extended)', function()
       track(make_listing_buf({ 42, 43 }))
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.read()
-      assert.is_not_nil(captured_plain)
-      assert.truthy(captured_plain.cmd:find('message read'))
+      assert.is_not_nil(captured_json)
+      assert.truthy(captured_json.cmd:find('message read'))
 
       -- Simulate on_data
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data({ headers = { subject = 'Test' }, text = 'Hello world\n' })
       -- A new split should exist
       assert.are.equal(2, #vim.api.nvim_tabpage_list_wins(0))
       assert.are.equal('himalaya-email-reading', vim.bo.filetype)
@@ -1047,7 +1090,7 @@ describe('himalaya.domain.email (extended)', function()
       track(make_listing_buf({ 42 }))
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.read()
-      captured_plain.on_data('line1\nline2\n')
+      captured_json.on_data('line1\nline2\n')
       local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
       assert.are_not.equal('', lines[#lines])
     end)
@@ -1064,7 +1107,7 @@ describe('himalaya.domain.email (extended)', function()
       local win_count = #vim.api.nvim_tabpage_list_wins(0)
 
       email.read()
-      captured_plain.on_data('New email content')
+      captured_json.on_data('New email content')
 
       -- Should reuse, not create a new split
       assert.are.equal(win_count, #vim.api.nvim_tabpage_list_wins(0))
@@ -1081,7 +1124,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
@@ -1102,7 +1145,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
@@ -1122,7 +1165,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
@@ -1142,7 +1185,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       -- config pins over = 'right' in this test; fork default is 'below'
       local wins = vim.api.nvim_tabpage_list_wins(0)
@@ -1168,7 +1211,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local reading_win = vim.api.nvim_get_current_win()
       local reading_width = vim.api.nvim_win_get_width(reading_win)
@@ -1188,7 +1231,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local reading_win = vim.api.nvim_get_current_win()
       local reading_width = vim.api.nvim_win_get_width(reading_win)
@@ -1205,7 +1248,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local reading_win = vim.api.nvim_get_current_win()
       local reading_width = vim.api.nvim_win_get_width(reading_win)
@@ -1221,7 +1264,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local reading_win = vim.api.nvim_get_current_win()
       local reading_height = vim.api.nvim_win_get_height(reading_win)
@@ -1239,7 +1282,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
@@ -1262,7 +1305,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
@@ -1284,7 +1327,7 @@ describe('himalaya.domain.email (extended)', function()
       }
 
       email.read()
-      captured_plain.on_data('Subject: Test\n\nHello world\n')
+      captured_json.on_data('Subject: Test\n\nHello world\n')
 
       local wins = vim.api.nvim_tabpage_list_wins(0)
       assert.are.equal(2, #wins)
@@ -1308,7 +1351,7 @@ describe('himalaya.domain.email (extended)', function()
       track(make_listing_buf({ 42 }))
       vim.api.nvim_win_set_cursor(0, { 1, 0 })
       email.read()
-      captured_plain.on_error()
+      captured_json.on_error()
       assert.is_true(restarted)
     end)
   end)
