@@ -257,20 +257,101 @@ function M.forward()
   })
 end
 
---- Save current buffer content as draft.
---- Skipped if the email was already sent via :w.
+--- Extract header summary fields (to, cc, bcc, subject) from a compose buffer.
+--- @param bufnr number
+--- @return table
+local function parse_compose_summary(bufnr)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local out = { to = '', cc = '', bcc = '', subject = '' }
+  for _, line in ipairs(lines) do
+    if line == '' then
+      break
+    end
+    local k, v = line:match('^([%a][%a%-]*):%s*(.*)$')
+    if k then
+      local lk = k:lower()
+      if out[lk] ~= nil then
+        out[lk] = vim.trim(v)
+      end
+    end
+  end
+  return out
+end
+
+--- Save current buffer content as a draft in Himalaya Drafts (`:w`).
+--- Skipped if the email was already sent.
 --- @param bufnr? number  buffer handle (defaults to current buffer)
 function M.save_draft(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   if vim.b[bufnr].himalaya_sent then
     return
   end
-  vim.bo.modified = false
+
+  local account = vim.b[bufnr].himalaya_account or ''
+  local raw = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), '\n') .. '\n'
+  local content = M._strip_empty_headers(raw)
+
+  request.plain({
+    cmd = 'message add %s -m drafts',
+    args = { account_flag(account) },
+    stdin = content,
+    msg = 'Saving draft',
+    on_data = function()
+      if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.b[bufnr].himalaya_draft_saved = true
+        vim.bo[bufnr].modified = false
+      end
+      log.info('Draft saved')
+      require('himalaya.events').emit('DraftSaved', { account = account })
+    end,
+  })
 end
 
---- Send the current compose buffer (triggered by :w).
+--- Prompt with a confirmation popup before sending the compose buffer.
 --- @param bufnr? number  buffer handle (defaults to current buffer)
-function M.send(bufnr)
+function M.confirm_send(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if vim.b[bufnr].himalaya_sent then
+    log.info('Email already sent from this buffer')
+    return
+  end
+
+  local summary = parse_compose_summary(bufnr)
+  local targets = {}
+  if summary.to ~= '' then
+    targets[#targets + 1] = summary.to
+  end
+  if summary.cc ~= '' then
+    targets[#targets + 1] = 'Cc: ' .. summary.cc
+  end
+  if summary.bcc ~= '' then
+    targets[#targets + 1] = 'Bcc: ' .. summary.bcc
+  end
+  if #targets == 0 then
+    log.warn('Add at least one recipient (To, Cc, or Bcc) before sending')
+    return
+  end
+
+  local target_str = table.concat(targets, ', ')
+  local subj_str = summary.subject ~= '' and summary.subject or '(no subject)'
+  local prompt = string.format('Send to %s — "%s"?', target_str, subj_str)
+
+  vim.ui.select({ 'Send email', 'Save as draft', 'Cancel' }, {
+    prompt = prompt,
+  }, function(choice)
+    if choice == 'Send email' then
+      M.send(bufnr, { close_after = true })
+    elseif choice == 'Save as draft' then
+      M.save_draft(bufnr)
+    end
+  end)
+end
+
+--- Send the current compose buffer.
+--- @param bufnr? number  buffer handle (defaults to current buffer)
+--- @param opts? table { close_after?: boolean }
+function M.send(bufnr, opts)
+  opts = opts or {}
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   if vim.b[bufnr].himalaya_sent then
     log.info('Email already sent from this buffer')
@@ -318,17 +399,27 @@ function M.send(bufnr)
           msg = 'Adding answered flag',
         })
       end
+
+      if opts.close_after and vim.api.nvim_buf_is_valid(bufnr) then
+        local winid = win.find_by_bufnr(bufnr)
+        if winid and vim.api.nvim_win_is_valid(winid) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
+          pcall(vim.api.nvim_win_close, winid, true)
+        else
+          pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
+        end
+      end
     end,
   })
 end
 
 --- Process draft: prompt for (d)raft, (q)uit, (c)ancel.
 --- Called from BufHidden so the compose buffer may already be hidden.
---- Skips the prompt if the email was already sent via :w.
+--- Skips the prompt if already sent, sending, or saved cleanly to Drafts.
 --- @param bufnr? number  buffer handle (defaults to current buffer)
 function M.process_draft(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if vim.b[bufnr].himalaya_sending or vim.b[bufnr].himalaya_sent then
+  local already_saved = vim.b[bufnr].himalaya_draft_saved and not vim.bo[bufnr].modified
+  if vim.b[bufnr].himalaya_sending or vim.b[bufnr].himalaya_sent or already_saved then
     if vim.api.nvim_buf_is_valid(bufnr) then
       vim.b[bufnr].himalaya_sent = false
     end

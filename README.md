@@ -311,8 +311,10 @@ The search popup (`g/`) provides structured per-field input:
 
 In the compose buffer:
 
-- `:w` sends the email
-- Leaving the buffer auto-saves as draft
+- `:w` saves the email to Drafts
+- `<C-s>` (insert/normal) or `gs` / `:HimalayaSend` opens a confirmation popup and sends
+- Closing an unsaved buffer prompts `(d)raft, (q)uit or (c)ancel?`
+- `<Tab>` / `<S-Tab>` jumps between `To:` / `Cc:` / `Bcc:` / `Subject:` / body
 - Contact completion: `Ctrl-x Ctrl-u` (requires `complete_contact_cmd`)
 
 ### Common bindings (listing and thread view)

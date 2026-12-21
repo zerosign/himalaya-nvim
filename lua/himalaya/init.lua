@@ -57,6 +57,14 @@ function M.register_commands()
     compose.write(nil, to_addr ~= '' and to_addr or nil)
   end, { nargs = '*' })
 
+  vim.api.nvim_create_user_command('HimalayaSend', function()
+    compose.confirm_send()
+  end, { nargs = 0 })
+
+  vim.api.nvim_create_user_command('HimalayaDraft', function()
+    compose.save_draft()
+  end, { nargs = 0 })
+
   vim.api.nvim_create_user_command('HimalayaReply', function()
     compose.reply()
   end, { nargs = 0 })

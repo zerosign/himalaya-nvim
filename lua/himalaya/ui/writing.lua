@@ -156,14 +156,6 @@ function M.setup(bufnr)
     group = group,
     buffer = bufnr,
     callback = function()
-      compose.send(bufnr)
-    end,
-  })
-
-  vim.api.nvim_create_autocmd('BufLeave', {
-    group = group,
-    buffer = bufnr,
-    callback = function()
       compose.save_draft(bufnr)
     end,
   })
@@ -176,6 +168,36 @@ function M.setup(bufnr)
     end,
   })
 
+  local keybinds = require('himalaya.keybinds')
+  keybinds.define(bufnr, {
+    {
+      'n',
+      '<C-s>',
+      function()
+        compose.confirm_send(bufnr)
+      end,
+      'email-send',
+    },
+    {
+      'i',
+      '<C-s>',
+      function()
+        vim.cmd('stopinsert')
+        compose.confirm_send(bufnr)
+      end,
+      'email-send-insert',
+    },
+    {
+      'n',
+      'gs',
+      function()
+        compose.confirm_send(bufnr)
+      end,
+      'email-send-normal',
+    },
+    { 'n', '?', keybinds.show_help, 'help' },
+  })
+
   local account = vim.b[bufnr].himalaya_account or ''
   local bufname = vim.api.nvim_buf_get_name(bufnr)
   local kind = 'compose'
@@ -184,7 +206,7 @@ function M.setup(bufnr)
   elseif bufname:find('forward') then
     kind = 'forward'
   end
-  local label = string.format('  [%s] %s  [:w send | <Tab> next field]', account, kind)
+  local label = string.format('  [%s] %s  [:w draft | <C-s>/gs send | <Tab> next]', account, kind)
   local winid = win.find_by_bufnr(bufnr)
   if winid then
     vim.wo[winid].winbar = '%#HimalayaHead#' .. label:gsub('%%', '%%%%')

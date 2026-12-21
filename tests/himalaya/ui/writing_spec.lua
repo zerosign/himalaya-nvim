@@ -20,6 +20,7 @@ describe('himalaya.ui.writing', function()
     }
     package.loaded['himalaya.domain.email.compose'] = {
       send = noop,
+      confirm_send = noop,
       save_draft = noop,
       process_draft = noop,
     }
@@ -76,7 +77,7 @@ describe('himalaya.ui.writing', function()
     assert.is_truthy(vim.wo[winid].winbar:find('reply'))
   end)
 
-  it('setup() creates BufWriteCmd, BufLeave, and BufHidden autocmds', function()
+  it('setup() creates BufWriteCmd, BufHidden, and CursorMovedI autocmds', function()
     writing.setup(bufnr)
     local autocmds = vim.api.nvim_get_autocmds({ group = 'himalaya_write_' .. bufnr })
     local events = {}
@@ -84,8 +85,8 @@ describe('himalaya.ui.writing', function()
       events[au.event] = true
     end
     assert.is_not_nil(events['BufWriteCmd'])
-    assert.is_not_nil(events['BufLeave'])
     assert.is_not_nil(events['BufHidden'])
+    assert.is_not_nil(events['CursorMovedI'])
   end)
 
   it('setup() detects forward kind from buffer name', function()
@@ -96,13 +97,14 @@ describe('himalaya.ui.writing', function()
     assert.is_truthy(vim.wo[winid].winbar:find('forward'))
   end)
 
-  it('BufWriteCmd autocmd calls compose.send', function()
-    local send_called_with = nil
+  it('BufWriteCmd autocmd calls compose.save_draft', function()
+    local draft_called_with = nil
     package.loaded['himalaya.domain.email.compose'] = {
-      send = function(b)
-        send_called_with = b
+      send = noop,
+      confirm_send = noop,
+      save_draft = function(b)
+        draft_called_with = b
       end,
-      save_draft = noop,
       process_draft = noop,
     }
     package.loaded['himalaya.ui.writing'] = nil
@@ -111,29 +113,31 @@ describe('himalaya.ui.writing', function()
     -- set modified so BufWriteCmd triggers properly
     vim.bo[bufnr].modified = true
     vim.api.nvim_exec_autocmds('BufWriteCmd', { buffer = bufnr })
-    assert.are.equal(bufnr, send_called_with)
+    assert.are.equal(bufnr, draft_called_with)
   end)
 
-  it('BufLeave autocmd calls compose.save_draft', function()
-    local draft_saved = false
+  it('gs and <C-s> keybinds call compose.confirm_send', function()
+    local confirmed_buf = nil
     package.loaded['himalaya.domain.email.compose'] = {
       send = noop,
-      save_draft = function()
-        draft_saved = true
+      confirm_send = function(b)
+        confirmed_buf = b
       end,
+      save_draft = noop,
       process_draft = noop,
     }
     package.loaded['himalaya.ui.writing'] = nil
     writing = require('himalaya.ui.writing')
     writing.setup(bufnr)
-    vim.api.nvim_exec_autocmds('BufLeave', { buffer = bufnr })
-    assert.is_true(draft_saved)
+    vim.cmd('normal gs')
+    assert.are.equal(bufnr, confirmed_buf)
   end)
 
   it('BufHidden autocmd calls compose.process_draft with buffer', function()
     local process_buf = nil
     package.loaded['himalaya.domain.email.compose'] = {
       send = noop,
+      confirm_send = noop,
       save_draft = noop,
       process_draft = function(b)
         process_buf = b

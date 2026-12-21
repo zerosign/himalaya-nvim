@@ -48,6 +48,8 @@ describe('himalaya.domain.email.compose', function()
     vim.b.himalaya_account = 'test-acct'
     vim.b.himalaya_folder = 'INBOX'
     vim.b.himalaya_sent = nil
+    vim.b.himalaya_sending = nil
+    vim.b.himalaya_draft_saved = nil
 
     compose = require('himalaya.domain.email.compose')
 
@@ -236,11 +238,52 @@ describe('himalaya.domain.email.compose', function()
   end)
 
   describe('save_draft', function()
-    it('saves buffer content and marks unmodified', function()
-      vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'line1', 'line2' })
+    it('saves buffer content to Drafts mailbox and marks unmodified on success', function()
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'To: a@example.org', '', 'line1', 'line2' })
       vim.bo.modified = true
       compose.save_draft()
+      assert.are.equal(1, #request_calls)
+      assert.is_truthy(request_calls[1].cmd:find('message add'))
+      assert.is_truthy(request_calls[1].cmd:find('drafts'))
+      request_calls[1].on_data()
       assert.is_false(vim.bo.modified)
+      assert.is_true(vim.b.himalaya_draft_saved)
+    end)
+  end)
+
+  describe('confirm_send', function()
+    it('prompts confirmation popup and sends only on Send email', function()
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        'From: me@example.org',
+        'To: alice@example.org',
+        'Subject: Hello',
+        '',
+        'Body',
+      })
+      vim.b[buf].himalaya_account = 'test-acct'
+      vim.b[buf].himalaya_folder = 'INBOX'
+
+      local orig_select = vim.ui.select
+      local prompt_seen
+      vim.ui.select = function(items, opts, cb)
+        prompt_seen = opts.prompt
+        assert.are.same({ 'Send email', 'Save as draft', 'Cancel' }, items)
+        cb('Cancel')
+      end
+      compose.confirm_send(buf)
+      assert.is_truthy(prompt_seen:find('alice@example.org', 1, true))
+      assert.are.equal(0, #request_calls)
+
+      vim.ui.select = function(_, _, cb)
+        cb('Send email')
+      end
+      compose.confirm_send(buf)
+      vim.ui.select = orig_select
+
+      assert.are.equal(1, #request_calls)
+      assert.is_truthy(request_calls[1].cmd:find('message send'))
+      vim.api.nvim_buf_delete(buf, { force = true })
     end)
   end)
 
