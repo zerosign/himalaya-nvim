@@ -146,7 +146,21 @@ function M.toggle(buf)
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, md_lines)
     vim.bo[buf].filetype = 'markdown'
+    vim.bo[buf].modifiable = false
     vim.bo[buf].modified = false
+    -- Built-in ftplugin/markdown.vim overwrites ]] and [[; restore reading binds & opts.
+    local reading_ok, reading = pcall(require, 'himalaya.ui.reading')
+    if reading_ok then
+      if reading.apply_keybinds then
+        reading.apply_keybinds(buf)
+      end
+      if reading.apply_win_options then
+        local winid = require('himalaya.ui.win').find_by_bufnr(buf)
+        if winid then
+          reading.apply_win_options(winid)
+        end
+      end
+    end
     log.info('HTML rendered as Markdown (gI toggles back)')
   end)
 end

@@ -8,17 +8,17 @@ function M.detect()
     return cfg.folder_picker
   end
 
-  if package.loaded['snacks'] then
+  if package.loaded['snacks'] or pcall(require, 'snacks.picker') then
     return 'snacks'
   else
     return 'native'
   end
 end
 
-function M.select(callback, folders)
+function M.select(callback, folders, opts)
   local picker_name = M.detect()
   local picker = require('himalaya.pickers.' .. picker_name)
-  picker.select(callback, folders)
+  picker.select(callback, folders, opts)
 end
 
 return M

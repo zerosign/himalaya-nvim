@@ -1,12 +1,13 @@
 local M = {}
 
-function M.select(callback, folders)
+function M.select(callback, folders, opts)
   local names = {}
   for _, f in ipairs(folders) do
     table.insert(names, f.name)
   end
 
-  vim.ui.select(names, { prompt = 'Select folder: ' }, function(choice)
+  local prompt = (opts and opts.prompt) or 'Select folder: '
+  vim.ui.select(names, { prompt = prompt }, function(choice)
     if choice then
       callback(choice)
     end

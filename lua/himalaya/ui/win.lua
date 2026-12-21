@@ -84,14 +84,15 @@ function M.open_split(bufnr, ref_winid)
     size = default_size
   end
 
-  vim.api.nvim_open_win(bufnr, true, { split = direction, win = ref_winid })
+  local win_opts = { split = direction, win = ref_winid }
   if direction == 'left' or direction == 'right' then
-    vim.api.nvim_win_set_width(0, resolve_split_size(size, listing_width))
+    win_opts.width = math.max(1, resolve_split_size(size, listing_width))
   else
     local listing_height = vim.api.nvim_win_get_height(ref_winid)
-    local total_height = listing_height + vim.api.nvim_win_get_height(0)
-    vim.api.nvim_win_set_height(0, resolve_split_size(size, total_height))
+    win_opts.height = math.max(1, resolve_split_size(size, listing_height))
   end
+
+  vim.api.nvim_open_win(bufnr, true, win_opts)
 end
 
 return M

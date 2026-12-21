@@ -22,6 +22,7 @@ M.catalog = {
   { name = 'EmailSent', payload = { 'account', 'folder', 'reply_id' } },
   { name = 'DraftSaved', payload = { 'account' } },
   { name = 'FolderChanged', payload = { 'account', 'folder' } },
+  { name = 'AccountChanged', payload = { 'account' } },
   {
     name = 'NewMail',
     payload = { 'account', 'folder', 'count', 'new_ids' },

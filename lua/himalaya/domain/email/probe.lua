@@ -159,9 +159,12 @@ local function run_probe(acct_flag, folder, page_size, probe_page, qry, bufnr, u
         local ok2, cur_page_size = pcall(vim.api.nvim_buf_get_var, bufnr, 'himalaya_page_size')
 
         if ok and ok2 then
+          local ok_acct, acct = pcall(vim.api.nvim_buf_get_var, bufnr, 'himalaya_account')
+          local acct_prefix = (ok_acct and acct and acct ~= '') and string.format('[%s] ', acct) or ''
           local display_qry = qry == '' and 'all' or qry
           local new_name = string.format(
-            'Himalaya/envelopes [%s] [%s] [page %d⁄%s]',
+            'Himalaya/envelopes %s[%s] [%s] [page %d⁄%s]',
+            acct_prefix,
             folder,
             display_qry,
             page,

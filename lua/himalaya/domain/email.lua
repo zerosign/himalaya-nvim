@@ -63,6 +63,13 @@ local function get_email_id_under_cursors(first_line, last_line)
   return table.concat(ids, ' ')
 end
 
+--- Detect whether current buffer is an envelope listing buffer.
+--- @return boolean
+local function in_listing_buffer()
+  local bt = vim.b.himalaya_buffer_type
+  return bt == 'listing' or bt == 'thread-listing'
+end
+
 --- Calculate usable buffer width (accounts for number column, fold column, sign column).
 --- @return number
 function M._bufwidth()
@@ -70,16 +77,12 @@ function M._bufwidth()
   local listing = require('himalaya.ui.listing')
   local winid = vim.api.nvim_get_current_win()
   local bufnr = vim.api.nvim_get_current_buf()
-  local width = vim.fn.winwidth(winid) - listing.gutter_width(winid, bufnr)
+  -- listing.setup() disables number/sign/fold gutters; do not subtract a
+  -- non-listing buffer's gutters on the very first :Himalaya render.
+  local gutter = in_listing_buffer() and listing.gutter_width(winid, bufnr) or 0
+  local width = vim.fn.winwidth(winid) - gutter
   perf.stop('_bufwidth')
   return width
-end
-
---- Detect whether current buffer is an envelope listing buffer.
---- @return boolean
-local function in_listing_buffer()
-  local bt = vim.b.himalaya_buffer_type
-  return bt == 'listing' or bt == 'thread-listing'
 end
 
 --- Check whether an email reading window is open in the current tab.
@@ -112,7 +115,8 @@ end
 local is_unseen = flags_util.is_unseen
 local count_unseen = flags_util.count_unseen
 
---- Update the buffer title with folder, query, page, and total info.
+--- Update the buffer title with account, folder, query, page, and total info.
+--- @param account string
 --- @param folder string
 --- @param qry string
 --- @param pg number
@@ -120,8 +124,9 @@ local count_unseen = flags_util.count_unseen
 --- @param bufcmd? string  vim command to set name ('file' or 'edit', defaults to 'file')
 --- @param unread? number  count of unseen envelopes on the page
 --- @param sort? string  current sort clause (e.g. 'date desc')
-local function update_listing_title(folder, qry, pg, total_str, bufcmd, unread, sort)
+local function update_listing_title(account, folder, qry, pg, total_str, bufcmd, unread, sort)
   bufcmd = bufcmd or 'file'
+  local acct_prefix = (account and account ~= '') and string.format('[%s] ', account) or ''
   local display_query = qry == '' and 'all' or qry
   local unread_str = ''
   if unread and unread > 0 then
@@ -134,7 +139,8 @@ local function update_listing_title(folder, qry, pg, total_str, bufcmd, unread, 
     sort_indicator = string.format(' [%s %s]', field or sort, arrow)
   end
   local bufname = string.format(
-    'Himalaya/envelopes [%s] [%s] [page %d⁄%s]%s%s',
+    'Himalaya/envelopes %s[%s] [%s] [page %d⁄%s]%s%s',
+    acct_prefix,
     folder,
     display_query,
     pg,
@@ -262,7 +268,7 @@ local function on_list_with(account, folder, page, pg_size, qry, sort, data, fet
   local bufcmd = in_listing_buffer() and 'file' or 'edit'
   local new_offset = fetch_offset or ((page - 1) * pg_size)
   local page_data = paging.fetch_page_slice(data, page, pg_size, new_offset)
-  update_listing_title(folder, qry, page, total_str, bufcmd, count_unseen(page_data), sort)
+  update_listing_title(account, folder, qry, page, total_str, bufcmd, count_unseen(page_data), sort)
   -- Re-read bufnr: when bufcmd was 'edit', the command above created a new
   -- buffer in the window.  All subsequent buffer-variable writes must target
   -- the buffer that is actually displayed, not the one that existed before.
@@ -1277,7 +1283,16 @@ function M.resize_listing()
     local acct_flag_str = table.concat(account_flag(vim.b.himalaya_account or ''), ' ')
     local cache_key = acct_flag_str .. '\0' .. folder_name .. '\0' .. build_cli_query(buf_query, buf_sort)
     local total_str = probe.total_pages_str(cache_key, new_page_size)
-    update_listing_title(folder_name, buf_query, new_page, total_str, nil, count_unseen(display_envelopes), buf_sort)
+    update_listing_title(
+      vim.b[bufnr].himalaya_account or '',
+      folder_name,
+      buf_query,
+      new_page,
+      total_str,
+      nil,
+      count_unseen(display_envelopes),
+      buf_sort
+    )
     render_listing_buffer(bufnr, display_envelopes)
 
     -- Position cursor on selected email and ensure line 1 is at the top.

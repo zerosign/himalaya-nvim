@@ -26,13 +26,15 @@ describe('himalaya.pickers.snacks', function()
     assert.are.same({ 'INBOX' }, called)
   end)
 
-  it('uses snacks.pickers.pick when available', function()
+  it('uses snacks.picker.pick when available', function()
     local confirmed, picked_items
     package.loaded['snacks'] = {
-      pickers = {
+      picker = {
         pick = function(opts)
           picked_items = opts.finder()
           assert.are.equal(2, #picked_items)
+          assert.are.same({ { 'INBOX' } }, opts.format(picked_items[1]))
+          assert.are.equal('Select account', opts.title)
           -- simulate the user confirming the first entry
           opts.actions.confirm({ close = function() end }, picked_items[1])
         end,
@@ -40,7 +42,7 @@ describe('himalaya.pickers.snacks', function()
     }
     snacks_picker.select(function(choice)
       confirmed = choice
-    end, { { name = 'INBOX' }, { name = 'Sent' } })
+    end, { { name = 'INBOX' }, { name = 'Sent' } }, { prompt = 'Select account: ' })
     assert.are.equal('INBOX', confirmed)
     package.loaded['snacks'] = nil
   end)

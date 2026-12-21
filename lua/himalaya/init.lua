@@ -68,6 +68,30 @@ function M.register_commands()
     compose.forward()
   end, { nargs = 0 })
 
+  vim.api.nvim_create_user_command('HimalayaAccounts', function()
+    require('himalaya.domain.account').select()
+  end, { nargs = 0 })
+
+  vim.api.nvim_create_user_command('HimalayaAccount', function(opts)
+    local acct = opts.fargs[1]
+    if acct and acct ~= '' then
+      require('himalaya.domain.account').switch(acct)
+    else
+      require('himalaya.domain.account').select()
+    end
+  end, {
+    nargs = '?',
+    complete = function(arg_lead)
+      local accounts = account_state.list()
+      if arg_lead == '' then
+        return accounts
+      end
+      return vim.tbl_filter(function(name)
+        return vim.startswith(name, arg_lead)
+      end, accounts)
+    end,
+  })
+
   vim.api.nvim_create_user_command('HimalayaFolders', function()
     folder.select()
   end, { nargs = 0 })

@@ -311,10 +311,12 @@ In the compose buffer:
 
 ### Common bindings (listing and thread view)
 
-| Key   | Action               |
-| ----- | -------------------- |
-| `ga`  | Switch account       |
-| `gm`  | Switch folder        |
+| Key   | Action                     |
+| ----- | -------------------------- |
+| `ga`  | Switch account (picker)    |
+| `]a`  | Switch to next account     |
+| `[a`  | Switch to previous account |
+| `gm`  | Switch folder              |
 | `gw`  | Write new email      |
 | `dd`  | Delete email         |
 | `gs`  | Mark as seen         |

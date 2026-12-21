@@ -23,19 +23,27 @@ local function navigate_email(direction)
   end)
 end
 
---- Set up the reading buffer: options, syntax, and keybinds.
+--- Apply window-local options cleanly for reading buffers.
+--- @param winid number
+function M.apply_win_options(winid)
+  if not (winid and vim.api.nvim_win_is_valid(winid)) then
+    return
+  end
+  vim.wo[winid].foldmethod = 'expr'
+  vim.wo[winid].foldexpr = "v:lua.require'himalaya.domain.email.thread'.foldexpr(v:lnum)"
+  vim.wo[winid].wrap = true
+  vim.wo[winid].linebreak = true
+  vim.wo[winid].number = false
+  vim.wo[winid].relativenumber = false
+  vim.wo[winid].signcolumn = 'no'
+  vim.wo[winid].colorcolumn = ''
+  vim.wo[winid].list = false
+end
+
+--- Register reading-pane keybinds on `bufnr`.
+--- Exposed separately so Markdown rendering can restore binds after filetype switches.
 --- @param bufnr number
-function M.setup(bufnr)
-  vim.bo[bufnr].bufhidden = 'wipe'
-  vim.bo[bufnr].buftype = 'nofile'
-  vim.bo[bufnr].filetype = 'mail'
-  vim.bo[bufnr].modifiable = false
-
-  vim.api.nvim_buf_call(bufnr, function()
-    vim.wo.foldmethod = 'expr'
-    vim.wo.foldexpr = "v:lua.require'himalaya.domain.email.thread'.foldexpr(v:lnum)"
-  end)
-
+function M.apply_keybinds(bufnr)
   keybinds.define(bufnr, {
     { 'n', 'gw', compose.write, 'email-write' },
     { 'n', 'gr', compose.reply, 'email-reply' },
@@ -48,6 +56,22 @@ function M.setup(bufnr)
         require('himalaya.domain.account').select()
       end,
       'account-select',
+    },
+    {
+      'n',
+      ']a',
+      function()
+        require('himalaya.domain.account').next()
+      end,
+      'account-next',
+    },
+    {
+      'n',
+      '[a',
+      function()
+        require('himalaya.domain.account').previous()
+      end,
+      'account-prev',
     },
     { 'n', 'gA', email.download_attachments, 'email-download-attachments' },
     { 'n', 'gC', email.select_folder_then_copy, 'email-select-folder-then-copy' },
@@ -80,6 +104,26 @@ function M.setup(bufnr)
     },
     { 'n', '?', keybinds.show_help, 'help' },
   })
+end
+
+--- Set up the reading buffer: options, syntax, and keybinds.
+--- @param bufnr number
+function M.setup(bufnr)
+  vim.bo[bufnr].bufhidden = 'wipe'
+  vim.bo[bufnr].buftype = 'nofile'
+  vim.bo[bufnr].filetype = 'mail'
+  vim.bo[bufnr].modifiable = false
+
+  local winid = win.find_by_bufnr(bufnr)
+  if winid then
+    M.apply_win_options(winid)
+  else
+    vim.api.nvim_buf_call(bufnr, function()
+      M.apply_win_options(vim.api.nvim_get_current_win())
+    end)
+  end
+
+  M.apply_keybinds(bufnr)
 
   keybinds.register_which_key_groups(bufnr, {
     { ']', 'Next' },
@@ -90,7 +134,6 @@ function M.setup(bufnr)
   local folder = vim.b[bufnr].himalaya_folder or ''
   local email_id = vim.b[bufnr].himalaya_current_email_id or ''
   local label = string.format('[%s] [%s] email %s', account, folder, email_id)
-  local winid = win.find_by_bufnr(bufnr)
   if winid then
     vim.wo[winid].winbar = '%#HimalayaHead#' .. label:gsub('%%', '%%%%')
   end

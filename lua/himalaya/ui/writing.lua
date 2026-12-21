@@ -35,6 +35,12 @@ function M.setup(bufnr)
   vim.api.nvim_buf_call(bufnr, function()
     vim.wo.foldmethod = 'expr'
     vim.wo.foldexpr = "v:lua.require'himalaya.domain.email.thread'.foldexpr(v:lnum)"
+    vim.wo.wrap = true
+    vim.wo.linebreak = true
+    vim.wo.number = false
+    vim.wo.relativenumber = false
+    vim.wo.signcolumn = 'no'
+    vim.wo.colorcolumn = ''
     vim.opt_local.startofline = true
   end)
 

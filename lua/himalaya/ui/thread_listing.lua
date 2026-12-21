@@ -16,6 +16,9 @@ function M.setup(bufnr)
     vim.wo.signcolumn = 'no'
     vim.wo.foldcolumn = '0'
     vim.wo.statuscolumn = ''
+    vim.wo.colorcolumn = ''
+    vim.wo.list = false
+    vim.wo.foldenable = false
     vim.wo.scrolloff = 0
   end)
   vim.bo[bufnr].modifiable = false

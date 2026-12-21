@@ -49,7 +49,7 @@ function M.open_picker(callback)
   local function pick(items)
     pickers.select(function(choice)
       callback(strip_current(choice))
-    end, items)
+    end, items, { prompt = 'Select folder: ' })
   end
 
   if cached and (vim.uv.now() - cached.ts) < CACHE_TTL * 1000 then

@@ -130,6 +130,24 @@ function M.shared_listing_keybinds(bufnr)
       end,
       'account-select',
     },
+    {
+      'n',
+      ']a',
+      function()
+        account = account or require('himalaya.domain.account')
+        account.next()
+      end,
+      'account-next',
+    },
+    {
+      'n',
+      '[a',
+      function()
+        account = account or require('himalaya.domain.account')
+        account.previous()
+      end,
+      'account-prev',
+    },
     { 'n', 'gA', email.download_attachments, 'email-download-attachments' },
     { 'n', 'gC', email.select_folder_then_copy, 'email-select-folder-then-copy' },
     { 'v', 'gC', M.visual_range(email.select_folder_then_copy), 'email-select-folder-then-copy-visual' },

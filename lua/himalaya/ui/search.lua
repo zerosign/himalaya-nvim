@@ -214,6 +214,11 @@ local last_state = nil
 --- @param account? string  Account for folder list fetch.
 function M.open(callback, prev_query, current_folder, account)
   local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].buftype = 'nofile'
+  vim.bo[buf].bufhidden = 'wipe'
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].undofile = false
+  vim.b[buf].completion = false
   local num_lines = #FIELDS
 
   -- Reactive state
@@ -305,6 +310,11 @@ function M.open(callback, prev_query, current_folder, account)
 
   vim.wo[win].wrap = false
   vim.wo[win].cursorline = true
+  vim.wo[win].number = false
+  vim.wo[win].relativenumber = false
+  vim.wo[win].signcolumn = 'no'
+  vim.wo[win].colorcolumn = ''
+  vim.wo[win].list = false
 
   -- Completion: build candidate lists for flag and when lines.
   local flag_candidates = require('himalaya.domain.email.flags').search_terms()
@@ -638,6 +648,9 @@ function M.open(callback, prev_query, current_folder, account)
   vim.keymap.set({ 'n', 'i' }, '<Tab>', function()
     local row = vim.api.nvim_win_get_cursor(win)[1] - 1 -- 0-based
     if complete_lines[row] then
+      if vim.fn.mode() ~= 'i' then
+        vim.cmd('startinsert!')
+      end
       vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<C-x><C-u>', true, false, true), 'n', false)
     else
       next_field()
@@ -646,6 +659,8 @@ function M.open(callback, prev_query, current_folder, account)
   vim.keymap.set({ 'n', 'i' }, '<S-Tab>', prev_field, map_opts)
   vim.keymap.set({ 'n', 'i' }, '<CR>', submit, map_opts)
   vim.keymap.set('n', '<Esc>', close, map_opts)
+  vim.keymap.set('n', 'o', '<Nop>', map_opts)
+  vim.keymap.set('n', 'O', '<Nop>', map_opts)
 
   -- <C-x>: toggle field negation (keyword/complete fields only, not query)
   vim.keymap.set({ 'n', 'i' }, '<C-x>', function()
@@ -676,8 +691,11 @@ function M.open(callback, prev_query, current_folder, account)
   -- Each set_line triggers on_lines → vim.schedule, which handles re-link logic.
   for _, key in ipairs({ 'd', 'x' }) do
     vim.keymap.set('x', key, function()
-      local sl = vim.fn.line("'<") - 1
-      local el = vim.fn.line("'>") - 1
+      local sl = vim.fn.line('v') - 1
+      local el = vim.fn.line('.') - 1
+      if sl > el then
+        sl, el = el, sl
+      end
       for l = sl, el do
         set_line(l, '')
       end

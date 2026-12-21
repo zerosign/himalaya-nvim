@@ -106,6 +106,9 @@ function M.apply_header(bufnr, header)
   vim.wo[winid].signcolumn = 'no'
   vim.wo[winid].foldcolumn = '0'
   vim.wo[winid].statuscolumn = ''
+  vim.wo[winid].colorcolumn = ''
+  vim.wo[winid].list = false
+  vim.wo[winid].foldenable = false
   local pad = string.rep(' ', M.gutter_width(winid, bufnr))
   local escaped = header:gsub('%%', '%%%%')
   vim.wo[winid].winbar = '%#HimalayaHead#' .. pad .. escaped
@@ -224,6 +227,9 @@ function M.setup(bufnr)
     vim.wo.signcolumn = 'no'
     vim.wo.foldcolumn = '0'
     vim.wo.statuscolumn = ''
+    vim.wo.colorcolumn = ''
+    vim.wo.list = false
+    vim.wo.foldenable = false
     vim.wo.scrolloff = 0
   end)
   vim.bo[bufnr].modifiable = false

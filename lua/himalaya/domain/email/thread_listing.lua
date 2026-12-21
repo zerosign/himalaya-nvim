@@ -74,9 +74,11 @@ function M.render_page(page, opts)
 
   -- Empty folder: show placeholder
   if #all_display_rows == 0 then
+    local acct = vim.b.himalaya_account or ''
+    local acct_prefix = acct ~= '' and string.format('[%s] ', acct) or ''
     local folder = vim.b.himalaya_folder or 'INBOX'
     local buftype = vim.b.himalaya_buffer_type == 'thread-listing' and 'file' or 'edit'
-    local empty_bufname = string.format('Himalaya/threads [%s] [all] [page 1⁄1]', folder)
+    local empty_bufname = string.format('Himalaya/threads %s[%s] [all] [page 1⁄1]', acct_prefix, folder)
     vim.cmd(string.format('silent! %s %s', buftype, vim.fn.fnameescape(empty_bufname)))
     local bufnr = vim.api.nvim_get_current_buf()
     local result = thread_renderer.render({}, email._bufwidth())
@@ -102,6 +104,8 @@ function M.render_page(page, opts)
     slice[#slice + 1] = all_display_rows[i]
   end
 
+  local acct = vim.b.himalaya_account or ''
+  local acct_prefix = acct ~= '' and string.format('[%s] ', acct) or ''
   local folder = vim.b.himalaya_folder or 'INBOX'
   local display_query = thread_query == '' and 'all' or thread_query
   local buftype = vim.b.himalaya_buffer_type == 'thread-listing' and 'file' or 'edit'
@@ -112,7 +116,8 @@ function M.render_page(page, opts)
   local arrow = dir == 'desc' and '↓' or '↑'
   local sort_indicator = string.format(' [%s %s]', field or sort, arrow)
   local thread_bufname = string.format(
-    'Himalaya/threads [%s] [%s] [page %d⁄%d]%s%s',
+    'Himalaya/threads %s[%s] [%s] [page %d⁄%d]%s%s',
+    acct_prefix,
     folder,
     display_query,
     page,
@@ -178,7 +183,7 @@ end
 --- @param my_gen number
 --- @param render_opts table  { restore_email_id?, restore_cursor_line? }
 local function build_and_render(edges, acct, folder, sort, cli_qry, listing_win, _my_gen, render_opts)
-  local new_key = folder .. '\0' .. thread_query .. '\0' .. sort
+  local new_key = acct .. '\0' .. folder .. '\0' .. thread_query .. '\0' .. sort
   last_edges = edges
   last_edges_key = new_key
   local reverse = config.get().thread_reverse
@@ -264,6 +269,7 @@ function M.list(account, opts)
     vim.b.himalaya_account = account
     vim.b.himalaya_folder = 'INBOX'
     vim.b.himalaya_sort = 'date desc'
+    thread_query = ''
   end
   local acct, folder = context.resolve()
   if acct == '' then
@@ -284,7 +290,7 @@ function M.list(account, opts)
   local listing_win = win.find_by_buftype({ 'listing', 'thread-listing' }) or vim.api.nvim_get_current_win()
 
   local sort = vim.b[vim.api.nvim_win_get_buf(listing_win)].himalaya_sort or 'date desc'
-  local edges_key = folder .. '\0' .. thread_query .. '\0' .. sort
+  local edges_key = acct .. '\0' .. folder .. '\0' .. thread_query .. '\0' .. sort
 
   -- Cache hit: rebuild from cached edges without a network round-trip.
   -- Same approach as toggle_reverse(), which already rebuilds from

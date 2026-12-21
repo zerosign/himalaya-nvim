@@ -223,4 +223,71 @@ describe('himalaya.domain.account', function()
       assert.are.equal('acct1', thread_list_arg)
     end)
   end)
+
+  describe('switch and cycle', function()
+    it('switch() emits AccountChanged and dispatches to email.list', function()
+      local switched_to, emitted_event, emitted_data
+      package.loaded['himalaya.events'] = {
+        emit = function(ev, data)
+          emitted_event = ev
+          emitted_data = data
+        end,
+      }
+      package.loaded['himalaya.ui.win'] = {
+        find_by_buftype = function()
+          return nil
+        end,
+        find_by_name = function()
+          return nil
+        end,
+      }
+      package.loaded['himalaya.domain.email'] = {
+        list = function(name)
+          switched_to = name
+        end,
+      }
+      account = require('himalaya.domain.account')
+      account.switch('work')
+
+      assert.are.equal('work', switched_to)
+      assert.are.equal('AccountChanged', emitted_event)
+      assert.are.same({ account = 'work' }, emitted_data)
+    end)
+
+    it('next() and previous() cycle through accounts and wrap around', function()
+      local calls = {}
+      vim.b.himalaya_account = 'C'
+      package.loaded['himalaya.events'] = { emit = function() end }
+      package.loaded['himalaya.ui.win'] = {
+        find_by_buftype = function()
+          return nil
+        end,
+        find_by_name = function()
+          return nil
+        end,
+      }
+      package.loaded['himalaya.state.account'] = {
+        list_async = function(cb)
+          cb({ 'A', 'B', 'C' })
+        end,
+      }
+      package.loaded['himalaya.state.context'] = {
+        resolve = function()
+          return vim.b.himalaya_account or '', 'INBOX'
+        end,
+      }
+      package.loaded['himalaya.domain.email'] = {
+        list = function(name)
+          calls[#calls + 1] = name
+          vim.b.himalaya_account = name
+        end,
+      }
+      account = require('himalaya.domain.account')
+
+      account.next()
+      account.previous()
+
+      assert.are.same({ 'A', 'C' }, calls)
+    end)
+  end)
 end)
